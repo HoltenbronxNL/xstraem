@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Xstraem – IPTV Speler</title>
+<script src="hls.min.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, sans-serif; background: #0c0f14; color: #eee; height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+
+  /* ---------- Login ---------- */
+  #login-screen { height: 100vh; display: flex; align-items: center; justify-content: center; padding: 16px;
+    background: radial-gradient(1200px 600px at 50% -10%, #16203a 0%, #0c0f14 60%); }
+  .card { width: 100%; max-width: 420px; background: #141920; border: 1px solid #232a36; border-radius: 14px; padding: 32px 28px; }
+  .brand { margin: 0 0 4px; font-size: 40px; font-weight: 800; letter-spacing: -.5px;
+    background: linear-gradient(90deg, #4f8cff, #7c5cff); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .sub { margin: 0 0 24px; color: #8b93a1; font-size: 14px; }
+  .card label { display: block; margin: 14px 0 6px; font-size: 13px; color: #aab2bf; }
+  .card input { width: 100%; padding: 11px 12px; border: 1px solid #2c3542; border-radius: 8px; background: #0e1218; color: #eee; font-size: 15px; }
+  .card input:focus { outline: none; border-color: #4f8cff; }
+  .btn { width: 100%; margin-top: 20px; padding: 12px; border: none; border-radius: 8px; background: linear-gradient(90deg, #4f8cff, #7c5cff); color: #fff; font-size: 16px; font-weight: 600; cursor: pointer; }
+  .btn:hover { filter: brightness(1.08); }
+  .btn.ghost { background: #222a36; color: #c4ccd8; font-weight: 500; }
+  .log-status { min-height: 20px; margin-top: 16px; font-size: 13px; color: #ff8a80; white-space: pre-wrap; word-break: break-word; }
+  .log-status.ok { color: #7be39a; }
+  .note { font-size: 12px; color: #67707d; margin-top: 18px; line-height: 1.5; }
+  #m3u-panel { margin-top: 16px; padding-top: 16px; border-top: 1px solid #232a36; }
+  #m3u-panel input[type="file"] { display: none; }
+  .file-label { display: block; text-align: center; padding: 11px; border: 1px dashed #2c3542; border-radius: 8px; color: #aab2bf; cursor: pointer; margin-top: 10px; font-size: 14px; }
+
+  /* ---------- App ---------- */
+  header { padding: 10px 14px; display: flex; gap: 12px; align-items: center; background: #141920; border-bottom: 1px solid #232a36; flex-wrap: wrap; }
+  header .brand { font-size: 24px; }
+  header .acct { margin-left: auto; font-size: 13px; color: #8b93a1; }
+  .btn-sm { padding: 7px 12px; border: none; border-radius: 7px; background: #222a36; color: #c4ccd8; cursor: pointer; font-size: 13px; }
+  header select { padding: 7px; background: #222a36; color: #eee; border: 1px solid #2c3542; border-radius: 7px; font-size: 13px; max-width: 230px; }
+  main { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+  #app { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+  #player-area { height: 46vh; min-height: 240px; flex: none; display: flex; flex-direction: column; background: #000; border-bottom: 1px solid #232a36; }
+  video { width: 100%; flex: 1; background: #000; min-height: 0; }
+  #status { padding: 9px 12px; font-size: 13px; color: #aab2bf; background: #141920; }
+  #sidebar { flex: 1; display: flex; flex-direction: column; min-height: 0; background: #10141b; }
+  #tabs { display: flex; border-bottom: 1px solid #232a36; }
+  #tabs button { flex: 1; border: none; background: #0e1218; color: #8b93a1; padding: 11px; cursor: pointer; font-size: 14px; }
+  #tabs button.active { background: #4f8cff; color: #fff; }
+  #search { padding: 9px; border: none; border-bottom: 1px solid #232a36; background: #0e1218; color: #eee; }
+  #filters { display: flex; gap: 6px; padding: 6px; border-bottom: 1px solid #232a36; background: #0e1218; }
+  #filters select { flex: 1; min-width: 0; padding: 7px; background: #141920; color: #eee; border: 1px solid #2c3542; border-radius: 6px; }
+  #channels { overflow-y: auto; flex: 1; }
+  .channel { display: flex; align-items: center; gap: 8px; padding: 9px 10px; cursor: pointer; border-bottom: 1px solid #171d26; }
+  .channel:hover { background: #1a2230; }
+  .channel img { width: 36px; height: 36px; object-fit: contain; background: #000; border-radius: 5px; flex-shrink: 0; }
+  .channel span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+  #count { padding: 6px 10px; font-size: 12px; color: #67707d; }
+  .back { padding: 7px 12px; margin: 8px; background: #222a36; color: #fff; border: none; border-radius: 7px; cursor: pointer; display: none; }
+  .more { display: block; width: calc(100% - 16px); margin: 8px; padding: 10px; background: #222a36; color: #c4ccd8; border: none; border-radius: 7px; cursor: pointer; font-size: 14px; }
+  .more:hover { background: #2b3545; }
+
+  /* ---------- EPG ---------- */
+  #epg { background: #10141b; border-top: 1px solid #232a36; overflow-x: auto; white-space: nowrap; padding: 10px; min-height: 20px; }
+  .epg-head { color: #8b93a1; font-size: 12px; margin-bottom: 8px; text-transform: uppercase; letter-spacing: .5px; }
+  .prog { display: inline-block; background: #1a2230; border-radius: 8px; padding: 8px 10px; margin-right: 8px; min-width: 160px; max-width: 220px; vertical-align: top; white-space: normal; }
+  .prog.now { background: #2d6cdf; }
+  .prog .tm { font-size: 11px; color: #aab2bf; }
+  .prog .t { font-weight: 600; font-size: 13px; margin: 4px 0; }
+  .prog .d { font-size: 11px; color: #8b93a1; }
+
+  /* ---------- Indelingen (10) ---------- */
+  body.sidelist-hide #sidebar { display: none; }
+
+  /* 2 · video onder */
+  body[data-layout="2"] main { flex-direction: column-reverse; }
+  body[data-layout="2"] #player-area { border-bottom: none; border-top: 1px solid #232a36; }
+
+  /* 3 · video links, lijst rechts */
+  body[data-layout="3"] main { flex-direction: row; }
+  body[data-layout="3"] #player-area { width: 56%; height: auto; min-height: 0; border-bottom: none; border-right: 1px solid #232a36; }
+
+  /* 4 · video rechts, lijst links */
+  body[data-layout="4"] main { flex-direction: row-reverse; }
+  body[data-layout="4"] #player-area { width: 56%; height: auto; min-height: 0; border-bottom: none; border-left: 1px solid #232a36; }
+
+  /* 5 · video groot boven */
+  body[data-layout="5"] #player-area { height: 62vh; }
+
+  /* 6 · video klein boven */
+  body[data-layout="6"] #player-area { height: 30vh; min-height: 180px; }
+
+  /* 7 & 8 · volledig beeld + overlay */
+  body[data-layout="7"] main, body[data-layout="8"] main { position: relative; }
+  body[data-layout="7"] #player-area, body[data-layout="8"] #player-area { position: absolute; inset: 0; width: 100%; height: 100%; border: none; }
+  body[data-layout="7"] #sidebar { position: absolute; top: 10px; left: 10px; bottom: 10px; width: 340px; border-radius: 12px; border: 1px solid #232a36; box-shadow: 0 12px 40px rgba(0,0,0,.6); z-index: 5; }
+  body[data-layout="8"] #sidebar { position: absolute; top: 10px; right: 10px; bottom: 10px; width: 340px; border-radius: 12px; border: 1px solid #232a36; box-shadow: 0 12px 40px rgba(0,0,0,.6); z-index: 5; }
+
+  /* 9 · zendermatrix */
+  body[data-layout="9"] #channels { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); align-content: start; align-items: start; }
+  body[data-layout="9"] .channel { border: 1px solid #171d26; margin: 4px; border-radius: 8px; }
+
+  /* 10 · slanke lijst links, video rechts */
+  body[data-layout="10"] main { flex-direction: row-reverse; }
+  body[data-layout="10"] #sidebar { flex: none; width: 270px; }
+  body[data-layout="10"] #player-area { flex: 1; width: auto; height: auto; min-height: 0; border-bottom: none; border-left: 1px solid #232a36; }
+
+  @media (max-width: 720px) {
+    #player-area { height: 34vh; min-height: 200px; }
+  }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body data-layout="10">
+
+<div id="login-screen">
+  <div class="card">
+    <h1 class="brand">Xstraem</h1>
+    <p class="sub">Log in met je Xtream Codes-gegevens</p>
+    <label for="server">Server-URL</label>
+    <input type="text" id="server" placeholder="http://voorbeeld.com:8080" autocomplete="off">
+    <label for="username">Gebruikersnaam</label>
+    <input type="text" id="username" placeholder="Gebruikersnaam" autocomplete="off">
+    <label for="password">Wachtwoord</label>
+    <input type="password" id="password" placeholder="Wachtwoord">
+    <button class="btn" id="login">Aanmelden</button>
+    <div id="login-status" class="log-status"></div>
+    <div id="m3u-panel">
+      <button class="btn ghost" id="showM3u">Of laad een M3U-afspeellijst</button>
+      <div id="m3u-form" hidden>
+        <input type="text" id="url" placeholder="M3U-URL" style="margin-top:10px">
+        <button class="btn ghost" id="loadUrl" style="margin-top:10px">URL laden</button>
+        <label class="file-label">Bestand openen (.m3u / .m3u8)<input type="file" id="file" accept=".m3u,.m3u8"></label>
+      </div>
+    </div>
+    <div class="note">De speler draait volledig in je browser. Je gegevens blijven op dit apparaat en worden alleen naar jouw provider-server gestuurd.</div>
+  </div>
+</div>
+
+<div id="app" hidden>
+  <header>
+    <span class="brand">Xstraem</span>
+    <span class="acct" id="acct"></span>
+    <select id="layout" title="Indeling kiezen">
+      <option value="1">1 · Video boven</option>
+      <option value="2">2 · Video onder</option>
+      <option value="3">3 · Video links · lijst rechts</option>
+      <option value="4">4 · Video rechts · lijst links</option>
+      <option value="5">5 · Video groot boven</option>
+      <option value="6">6 · Video klein boven</option>
+      <option value="7">7 · Volledig beeld · lijst-overlay links</option>
+      <option value="8">8 · Volledig beeld · lijst-overlay rechts</option>
+      <option value="9">9 · Zendermatrix (raster)</option>
+      <option value="10" selected>10 · Slanke lijst links · video rechts</option>
+    </select>
+    <button class="btn-sm" id="toggleList" title="Lijst tonen / verbergen">☰ Lijst</button>
+    <button class="btn-sm" id="logout">Afmelden</button>
+  </header>
+  <main>
+    <div id="player-area">
+      <video id="video" controls autoplay></video>
+      <div id="status"></div>
+      <div id="epg"></div>
+    </div>
+    <div id="sidebar">
+      <div id="tabs">
+        <button id="tab-live" class="active">Live TV</button>
+        <button id="tab-vod">Films</button>
+        <button id="tab-series">Series</button>
+      </div>
+      <input type="text" id="search" placeholder="Zoeken...">
+      <div id="filters">
+        <select id="group"><option value="">Alle landen</option></select>
+        <select id="genre"><option value="">Alle genres</option></select>
+      </div>
+      <button class="back" id="back">← Terug</button>
+      <div id="count"></div>
+      <div id="channels"></div>
+      <button class="more" id="moreBtn" hidden>Meer laden</button>
+    </div>
+  </main>
+</div>
+
+<script>
+const video = document.getElementById('video');
+const statusEl = document.getElementById('status');
+const listEl = document.getElementById('channels');
+const searchEl = document.getElementById('search');
+const groupEl = document.getElementById('group');
+const genreEl = document.getElementById('genre');
+const countEl = document.getElementById('count');
+const backBtn = document.getElementById('back');
+const moreBtn = document.getElementById('moreBtn');
+const acctEl = document.getElementById('acct');
+const epgEl = document.getElementById('epg');
+const loginStatusEl = document.getElementById('login-status');
+
+let hls = null;
+let activeIndex = -1;
+let currentType = 'live';
+let renderLimit = 300;
+const PAGE = 300;
+
+let state = {
+  mode: null,
+  server: '', user: '', pass: '',
+  categories: { live: [], vod: [], series: [] },
+  streams: { live: [], vod: [], series: [] },
+  loaded: { live: false, vod: false, series: false },
+  view: 'channels',
+  episodes: {}, seriesName: ''
+};
+
+const baseApi = () => `${state.server}/player_api.php?username=${encodeURIComponent(state.user)}&password=${encodeURIComponent(state.pass)}`;
+
+/* ---------- Land (country) mapping ---------- */
+const COUNTRY_MAP = {
+  NL:'Nederland', BE:'België', DE:'Duitsland', FR:'Frankrijk', ES:'Spanje', IT:'Italië', PT:'Portugal',
+  UK:'Verenigd Koninkrijk', GB:'Verenigd Koninkrijk', IE:'Ierland',
+  DK:'Denemarken', SE:'Zweden', NO:'Noorwegen', FI:'Finland', IS:'IJsland',
+  AT:'Oostenrijk', CH:'Zwitserland', LU:'Luxemburg',
+  PL:'Polen', CZ:'Tsjechië', SK:'Slowakije', HU:'Hongarije',
+  RO:'Roemenië', BG:'Bulgarije', GR:'Griekenland', CY:'Cyprus',
+  HR:'Kroatië', SI:'Slovenië', RS:'Servië', BA:'Bosnië en Herzegovina', MK:'Noord-Macedonië', ME:'Montenegro', XK:'Kosovo',
+  AL:'Albanië', ALB:'Albanië',
+  TR:'Turkije', RU:'Rusland', UA:'Oekraïne', BY:'Wit-Rusland',
+  LV:'Letland', LT:'Litouwen', EE:'Estland', MD:'Moldavië',
+  US:'Verenigde Staten', CA:'Canada', MX:'Mexico',
+  BR:'Brazilië', AR:'Argentinië', CL:'Chili', CO:'Colombia', PE:'Peru', VE:'Venezuela', UY:'Uruguay', PY:'Paraguay', BO:'Bolivia', EC:'Ecuador',
+  CR:'Costa Rica', PA:'Panama', DO:'Dominicaanse Republiek', GT:'Guatemala', HN:'Honduras', SV:'El Salvador', NI:'Nicaragua', CU:'Cuba', JM:'Jamaica', TT:'Trinidad en Tobago', PR:'Puerto Rico',
+  ZA:'Zuid-Afrika', EG:'Egypte', MA:'Marokko', DZ:'Algerije', TN:'Tunesië', LY:'Libië', NG:'Nigeria', GH:'Ghana', KE:'Kenia', ET:'Ethiopië',
+  AE:'Verenigde Arabische Emiraten', SA:'Saoedi-Arabië', QA:'Qatar', KW:'Koeweit', OM:'Oman', BH:'Bahrein', JO:'Jordanië', LB:'Libanon', IQ:'Irak', IR:'Iran', IL:'Israël', SY:'Syrië',
+  AF:'Afghanistan', PK:'Pakistan', IN:'India', BD:'Bangladesh', LK:'Sri Lanka', NP:'Nepal', MM:'Myanmar', TH:'Thailand', VN:'Vietnam', KH:'Cambodja', MY:'Maleisië', SG:'Singapore', ID:'Indonesië', PH:'Filipijnen', TW:'Taiwan', HK:'Hongkong', CN:'China', JP:'Japan', KR:'Zuid-Korea', KP:'Noord-Korea',
+  AU:'Australië', NZ:'Nieuw-Zeeland',
+  EN:'Engelstalig', INT:'Internationaal'
+};
+// Alleen deze landen als groepen tonen
+const WANTED_COUNTRIES = ['Nederland', 'België', 'Duitsland', 'Engelstalig', 'Verenigde Staten'];
+function countryLabel(name) {
+  const idx = String(name).indexOf('|');
+  const code = (idx >= 0 ? String(name).slice(0, idx).trim() : '').toUpperCase();
+  if (!code) return 'Overig';
+  if (COUNTRY_MAP[code]) return COUNTRY_MAP[code];
+  if (/^[A-Z]{2,3}$/.test(code)) return code;      // onbekende landcode tonen we als code
+  return 'Overig';
+}
+
+/* ---------- Genre (categorie) herkenning ---------- */
+const GENRES = [
+  { key: 'Sport', re: /sport|voetbal|football|soccer|formula|f1\b|tennis|golf|basketbal|nba|nfl|nhl|mlb|ufc|boxing|wwe|wrestl|rugby|cricket|racing|motogp|handbal|hockey|volley/i },
+  { key: 'Nieuws', re: /nieuws|news|cnn|bbc|euronews|bloomberg|cnbc|al ?jazeera|rtl ?z|nos\b|fox ?news/i },
+  { key: 'Films', re: /movie|films?\b|film\b|kino|cinema|hbo/i },
+  { key: 'Series', re: /serie/i },
+  { key: 'Kids', re: /kids?|kinder|jeugd|children|cartoon|nick|disney|boomerang|toddler|baby|peppa|paw ?patrol|lego/i },
+  { key: 'Muziek', re: /music|muziek|mtv|vevo|hits?\b|radio|top ?40|concert|dance/i },
+  { key: 'Documentaire', re: /docu|document|discovery|national ?geo|nat ?geo|history|travel|nature|animal ?planet|science/i },
+  { key: 'Entertainment', re: /entertain|reality|show\b|celebr|amusement|variete|variety/i },
+  { key: 'Comedy', re: /comed|humor|sitcom|funny|lach/i },
+  { key: 'Religie', re: /relig|church|god\b|faith|christian|islam|quran|kerk|evangel/i }
+];
+function genreLabel(name) {
+  const idx = String(name).indexOf('|');
+  const base = idx >= 0 ? String(name).slice(idx + 1) : String(name);
+  for (const g of GENRES) if (g.re.test(base)) return g.key;
+  return 'Overig';
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+function setLoginStatus(msg, ok) {
+  loginStatusEl.textContent = msg || '';
+  loginStatusEl.className = 'log-status' + (ok ? ' ok' : '');
+}
+function showApp() {
+  document.getElementById('login-screen').hidden = true;
+  document.getElementById('app').hidden = false;
+}
+function showLogin() {
+  if (hls) { hls.destroy(); hls = null; }
+  video.removeAttribute('src'); video.load();
+  document.getElementById('app').hidden = true;
+  document.getElementById('login-screen').hidden = false;
+  statusEl.textContent = '';
+  epgEl.innerHTML = '';
+}
+
+/* ---------- Data laden (lui) ---------- */
+async function ensureLoaded(type) {
+  if (state.loaded[type]) return;
+  const action = type === 'live' ? 'get_live_streams' : (type === 'vod' ? 'get_vod_streams' : 'get_series');
+  statusEl.textContent = 'Laden: ' + (type === 'live' ? 'Live TV' : type === 'vod' ? 'Films' : 'Series') + '...';
+  try {
+    const list = await fetchJson(baseApi() + '&action=' + action);
+    state.streams[type] = list || [];
+    state.loaded[type] = true;
+    statusEl.textContent = '';
+  } catch (e) {
+    statusEl.textContent = 'Fout bij laden van ' + type + ' (' + (e && e.message ? e.message : e) + ')';
+  }
+}
+
+/* ---------- Rendering ---------- */
+function currentStreams() { return state.streams[currentType] || []; }
+function groupKey(c) {
+  if (state.mode === 'm3u') return c.group || 'Niet ingedeeld';
+  return countryLabel(c.name);
+}
+function filtered() {
+  const q = searchEl.value.toLowerCase();
+  const g = groupEl.value;
+  const gen = genreEl.value;
+  return currentStreams().map((c, i) => ({ c, i })).filter(({ c }) => {
+    if (g && groupKey(c) !== g) return false;
+    if (gen && genreLabel(c.name) !== gen) return false;
+    if (q && !String(c.name).toLowerCase().includes(q)) return false;
+    return true;
+  });
+}
+function render() {
+  const all = filtered();
+  const items = all.slice(0, renderLimit);
+  countEl.textContent = all.length + ' item(s)' + (all.length > renderLimit ? ' — eerste ' + items.length + ' getoond' : '');
+  listEl.innerHTML = '';
+  for (const { c, i } of items) {
+    const div = document.createElement('div');
+    div.className = 'channel';
+    const icon = c.stream_icon || c.movie_image || c.cover || c.tvg_logo || c.logo || '';
+    const warn = /4k|uhd|hevc|h\.265/i.test(c.name) ? ' <span style="font-size:11px" title="Mogelijk HEVC/4K — kan op sommige browsers alleen geluid geven">⚠️</span>' : '';
+    div.innerHTML = (icon ? `<img src="${escapeHtml(icon)}" alt="" onerror="this.style.display='none'">` : '') +
+      `<span>${escapeHtml(c.name)}${warn}</span>`;
+    div.onclick = () => onItemClick(i);
+    listEl.appendChild(div);
+  }
+  moreBtn.hidden = all.length <= renderLimit;
+  backBtn.style.display = state.view === 'episodes' ? 'inline-block' : 'none';
+}
+function renderGroups() {
+  const keys = new Set();
+  for (const c of currentStreams()) keys.add(groupKey(c));
+  const arr = WANTED_COUNTRIES.filter(k => keys.has(k));
+  groupEl.innerHTML = '<option value="">Alle landen</option>' +
+    arr.map(k => `<option value="${escapeHtml(k)}">${escapeHtml(k)}</option>`).join('');
+}
+function renderGenres() {
+  const arr = GENRES.map(g => g.key).concat(['Overig']);
+  genreEl.innerHTML = '<option value="">Alle genres</option>' +
+    arr.map(k => `<option value="${escapeHtml(k)}">${escapeHtml(k)}</option>`).join('');
+}
+async function setType(type) {
+  currentType = type; state.view = 'channels'; activeIndex = -1; renderLimit = PAGE;
+  searchEl.value = '';
+  groupEl.value = '';
+  genreEl.value = '';
+  epgEl.innerHTML = '';
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('active', b.id === 'tab-' + type));
+  await ensureLoaded(type);
+  renderGroups(); renderGenres(); render();
+}
+
+/* ---------- Playback ---------- */
+function playUrl(url, name) {
+  if (hls) { hls.destroy(); hls = null; }
+  statusEl.textContent = 'Aan het spelen: ' + name;
+  if (window.Hls && Hls.isSupported() && /\.m3u8($|\?)/i.test(url)) {
+    hls = new Hls();
+    hls.loadSource(url);
+    hls.attachMedia(video);
+    hls.on(Hls.Events.ERROR, (_, data) => {
+      if (data.fatal) statusEl.textContent = 'Fout: ' + data.type + ' (' + name + ')';
+    });
+  } else {
+    video.src = url;
+  }
+  video.play().catch(() => {});
+}
+function onItemClick(i) {
+  const c = currentStreams()[i];
+  if (!c) return;
+  if (currentType === 'series') { loadSeriesEpisodes(c); return; }
+  activeIndex = i;
+  render();
+  let url;
+  if (state.mode === 'm3u') {
+    url = c.url;
+    epgEl.innerHTML = '';
+  } else {
+    url = currentType === 'live' ? streamUrlLive(c) : streamUrlVod(c);
+    if (currentType === 'live') { loadEpg(c.stream_id); } else { epgEl.innerHTML = ''; }
+  }
+  playUrl(url, c.name);
+}
+function streamUrlLive(c) { return `${state.server}/live/${state.user}/${state.pass}/${c.stream_id}.m3u8`; }
+function streamUrlVod(c) { const ext = c.container_extension || 'mp4'; return `${state.server}/movie/${state.user}/${state.pass}/${c.stream_id}.${ext}`; }
+
+/* ---------- EPG (Nu & straks) ---------- */
+function b64(s) {
+  if (!s) return '';
+  try {
+    const bin = atob(String(s).replace(/\s/g, ''));
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new TextDecoder('utf-8').decode(bytes);
+  } catch (e) { return s; }
+}
+function fmtTime(dt) {
+  if (!dt) return '';
+  const t = String(dt).split(/\s+/)[1];
+  return t ? t.slice(0, 5) : String(dt);
+}
+async function loadEpg(stream_id) {
+  if (state.mode !== 'xtream' || !stream_id) { epgEl.innerHTML = ''; return; }
+  epgEl.innerHTML = '<div class="epg-head">EPG laden...</div>';
+  try {
+    const res = await fetch(baseApi() + '&action=get_short_epg&stream_id=' + stream_id + '&limit=8');
+    const data = await res.json();
+    renderEpg(data.epg_listings || []);
+  } catch (e) {
+    epgEl.innerHTML = '';
+  }
+}
+function renderEpg(list) {
+  if (!list.length) { epgEl.innerHTML = '<div class="epg-head">Geen EPG beschikbaar voor deze zender.</div>'; return; }
+  const now = Math.floor(Date.now() / 1000);
+  let html = '<div class="epg-head">Nu &amp; straks</div>';
+  for (const p of list) {
+    const title = b64(p.title) || 'Zonder titel';
+    const isNow = now >= (+p.start_timestamp) && now < (+p.stop_timestamp);
+    html += `<div class="prog${isNow ? ' now' : ''}">` +
+      `<div class="tm">${escapeHtml(fmtTime(p.start))} – ${escapeHtml(fmtTime(p.end))}</div>` +
+      `<div class="t">${escapeHtml(title)}</div>` +
+      (p.description ? `<div class="d">${escapeHtml(b64(p.description).slice(0, 90))}</div>` : '') +
+      `</div>`;
+  }
+  epgEl.innerHTML = html;
+}
+
+/* ---------- Series ---------- */
+async function loadSeriesEpisodes(series) {
+  statusEl.textContent = 'Afleveringen laden voor ' + series.name + '...';
+  try {
+    const res = await fetch(baseApi() + '&action=get_series_info&series_id=' + series.series_id);
+    const data = await res.json();
+    state.episodes = data.episodes || {};
+    state.seriesName = series.name;
+    state.view = 'episodes';
+    renderEpisodes();
+  } catch (e) {
+    statusEl.textContent = 'Afleveringen ophalen mislukt.';
+  }
+}
+function onEpisodeClick(key) {
+  const ep = state.episodes[key];
+  if (!ep) return;
+  const ext = ep.container_extension || 'mkv';
+  playUrl(`${state.server}/series/${state.user}/${state.pass}/${ep.id}.${ext}`, `${state.seriesName} - S${ep.season || 0}E${key}`);
+  epgEl.innerHTML = '';
+}
+function renderEpisodes() {
+  const keys = Object.keys(state.episodes).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  countEl.textContent = `${keys.length} aflevering(en)`;
+  listEl.innerHTML = '';
+  moreBtn.hidden = true;
+  for (const key of keys) {
+    const ep = state.episodes[key];
+    const div = document.createElement('div');
+    div.className = 'channel';
+    div.innerHTML = `<span>${escapeHtml(ep.title || 'Aflevering ' + key)} <span style="color:#67707d">(S${ep.season || '?'}E${key})</span></span>`;
+    div.onclick = () => onEpisodeClick(key);
+    listEl.appendChild(div);
+  }
+  epgEl.innerHTML = '';
+}
+backBtn.onclick = () => { state.view = 'channels'; render(); };
+
+/* ---------- Xtream login ---------- */
+async function login() {
+  const server = document.getElementById('server').value.trim().replace(/\/+$/, '');
+  const user = document.getElementById('username').value.trim();
+  const pass = document.getElementById('password').value.trim();
+  if (!server || !user || !pass) { setLoginStatus('Vul server, gebruikersnaam en wachtwoord in.'); return; }
+  state.server = server; state.user = user; state.pass = pass; state.mode = 'xtream';
+  const btn = document.getElementById('login');
+  btn.textContent = 'Aanmelden...'; btn.disabled = true;
+  setLoginStatus('Verbinden met ' + server + ' ...');
+  try {
+    const res = await fetch(baseApi());
+    if (!res.ok) {
+      setLoginStatus('Fout ' + res.status + ': server weigerde. Bij 403 wordt het adres vaak geblokkeerd door je beveiligingssoftware (bv. F-Secure). Zet het domein op de toegestane lijst.');
+      return;
+    }
+    let data;
+    try { data = await res.json(); }
+    catch (e) { setLoginStatus('Ongeldig antwoord van server (geen JSON). Mogelijk een blokpagina van je beveiliging/firewall.'); return; }
+    if (!data.user_info || (data.user_info.auth !== 1 && data.user_info.auth !== true)) {
+      setLoginStatus('Aanmelden mislukt: controleer server, gebruikersnaam en wachtwoord.');
+      return;
+    }
+    const exp = data.user_info.exp_date ? (' · verloopt ' + new Date(data.user_info.exp_date * 1000).toLocaleDateString('nl-NL')) : '';
+    acctEl.textContent = 'Aangemeld als ' + (data.user_info.username || user) + exp;
+    setLoginStatus('Aangemeld! Live TV laden...', true);
+    state.categories.live = (data.categories && data.categories.live) || [];
+    state.categories.vod = (data.categories && data.categories.vod) || [];
+    state.categories.series = (data.categories && data.categories.series) || [];
+
+    showApp();
+    await setType('live');
+    if (state.mode === 'xtream') {
+      groupEl.value = 'Nederland';
+      render();
+    }
+    statusEl.textContent = 'Klaar. Kies een land, zoek of klik op een zender.';
+    setLoginStatus('');
+  } catch (e) {
+    setLoginStatus('Verbinding mislukt: ' + (e && e.message ? e.message : e) + '\nMogelijke oorzaak: domein geblokkeerd (F-Secure) of de browser blokkeert http:// vanaf een https://-website.');
+  } finally {
+    btn.textContent = 'Aanmelden'; btn.disabled = false;
+  }
+}
+async function fetchJson(url) { const r = await fetch(url); return r.json(); }
+
+/* ---------- M3U ---------- */
+function parseM3U(text) {
+  const lines = text.split(/\r?\n/);
+  const result = [];
+  let info = null;
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (line.startsWith('#EXTINF')) {
+      const name = line.split(',').slice(1).join(',').trim() || 'Naamloos';
+      const attr = key => { const m = line.match(new RegExp(key + '="([^"]*)"', 'i')); return m ? m[1] : ''; };
+      info = { name, logo: attr('tvg-logo'), group: attr('group-title') || 'Niet ingedeeld' };
+    } else if (line && !line.startsWith('#') && info) {
+      result.push({ name: info.name, stream_icon: info.logo, group: info.group, url: line });
+      info = null;
+    }
+  }
+  return result;
+}
+function loadM3u(text) {
+  const list = parseM3U(text);
+  state.mode = 'm3u';
+  state.streams.live = list;
+  state.streams.vod = []; state.streams.series = [];
+  state.loaded = { live: true, vod: false, series: false };
+  acctEl.textContent = 'M3U-afspeellijst geladen';
+  showApp();
+  setType('live');
+  statusEl.textContent = `${list.length} zenders geladen.`;
+}
+
+/* ---------- Events ---------- */
+document.getElementById('login').onclick = login;
+document.getElementById('logout').onclick = showLogin;
+document.getElementById('showM3u').onclick = () => {
+  const f = document.getElementById('m3u-form');
+  f.hidden = !f.hidden;
+};
+document.getElementById('loadUrl').onclick = async () => {
+  const url = document.getElementById('url').value.trim();
+  if (!url) return;
+  setLoginStatus('Afspeellijst ophalen...');
+  try {
+    const res = await fetch(url);
+    if (!res.ok) { setLoginStatus('Fout ' + res.status + ' bij ophalen. Mogelijk geblokkeerd (F-Secure/beveiliging).'); return; }
+    loadM3u(await res.text());
+    setLoginStatus('');
+  } catch (e) {
+    setLoginStatus('Afspeellijst ophalen mislukt (CORS blokkeert het lezen). Download de lijst en open het bestand.');
+  }
+};
+document.getElementById('file').onchange = e => {
+  const f = e.target.files[0];
+  if (!f) return;
+  const r = new FileReader();
+  r.onload = () => loadM3u(r.result);
+  r.readAsText(f);
+};
+document.getElementById('tab-live').onclick = () => setType('live');
+document.getElementById('tab-vod').onclick = () => setType('vod');
+document.getElementById('tab-series').onclick = () => setType('series');
+searchEl.oninput = () => { renderLimit = PAGE; render(); };
+groupEl.onchange = () => { renderLimit = PAGE; render(); };
+genreEl.onchange = () => { renderLimit = PAGE; render(); };
+moreBtn.onclick = () => { renderLimit += PAGE; render(); };
+
+/* ---------- Indeling kiezen ---------- */
+const layoutSel = document.getElementById('layout');
+function applyLayout(v) {
+  document.body.dataset.layout = v;
+  try { localStorage.setItem('xs_layout', v); } catch (e) {}
+}
+layoutSel.onchange = () => applyLayout(layoutSel.value);
+{
+  let saved;
+  try { saved = localStorage.getItem('xs_layout'); } catch (e) {}
+  if (saved && layoutSel.querySelector('option[value="' + saved + '"]')) {
+    layoutSel.value = saved;
+  }
+  applyLayout(layoutSel.value);
+}
+document.getElementById('toggleList').onclick = () => {
+  document.body.classList.toggle('sidelist-hide');
+};
+
+renderGroups();
+render();
+</script>
+</body>
+</html>
