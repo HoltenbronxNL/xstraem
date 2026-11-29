@@ -3,23 +3,51 @@
   <section id="plugin.video.xstraem">
     <category id="account" label="32000" help="">
       <group id="1">
+        <setting id="source_type" type="integer" label="32004" help="">
+          <level>0</level>
+          <default>0</default>
+          <constraints>
+            <options>
+              <option label="32007">0</option>
+              <option label="32008">1</option>
+            </options>
+          </constraints>
+          <control type="spinner" format="string"/>
+        </setting>
         <setting id="server" type="string" label="32001" help="32101">
           <level>0</level>
+          <dependencies><dependency type="visible" setting="source_type">0</dependency></dependencies>
           <default></default>
           <constraints><allowempty>true</allowempty></constraints>
           <control type="edit" format="string"><heading>32001</heading></control>
         </setting>
         <setting id="username" type="string" label="32002" help="">
           <level>0</level>
+          <dependencies><dependency type="visible" setting="source_type">0</dependency></dependencies>
           <default></default>
           <constraints><allowempty>true</allowempty></constraints>
           <control type="edit" format="string"><heading>32002</heading></control>
         </setting>
         <setting id="password" type="string" label="32003" help="">
           <level>0</level>
+          <dependencies><dependency type="visible" setting="source_type">0</dependency></dependencies>
           <default></default>
           <constraints><allowempty>true</allowempty></constraints>
           <control type="edit" format="string"><heading>32003</heading><hidden>true</hidden></control>
+        </setting>
+        <setting id="m3u_url" type="string" label="32005" help="32105">
+          <level>0</level>
+          <default></default>
+          <constraints><allowempty>true</allowempty></constraints>
+          <dependencies><dependency type="visible" setting="source_type">1</dependency></dependencies>
+          <control type="edit" format="string"><heading>32005</heading></control>
+        </setting>
+        <setting id="epg_url" type="string" label="32006" help="">
+          <level>0</level>
+          <default></default>
+          <constraints><allowempty>true</allowempty></constraints>
+          <dependencies><dependency type="visible" setting="source_type">1</dependency></dependencies>
+          <control type="edit" format="string"><heading>32006</heading></control>
         </setting>
       </group>
     </category>
@@ -43,6 +71,11 @@
           <control type="slider" format="integer"><popup>false</popup></control>
         </setting>
         <setting id="timeshift" type="boolean" label="32015" help="32115">
+          <level>0</level>
+          <default>true</default>
+          <control type="toggle"/>
+        </setting>
+        <setting id="autonext" type="boolean" label="32016" help="32116">
           <level>0</level>
           <default>true</default>
           <control type="toggle"/>
@@ -72,6 +105,12 @@
           <default></default>
           <constraints><allowempty>true</allowempty></constraints>
           <control type="edit" format="string"><heading>32023</heading><hidden>true</hidden></control>
+        </setting>
+        <setting id="download_path" type="path" label="32025" help="32125">
+          <level>0</level>
+          <default></default>
+          <constraints><writable>true</writable><allowempty>true</allowempty></constraints>
+          <control type="button" format="path"><heading>32025</heading></control>
         </setting>
         <setting id="tmdb_key" type="string" label="32024" help="">
           <level>0</level>

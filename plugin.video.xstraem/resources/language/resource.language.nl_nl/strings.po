@@ -21,6 +21,26 @@ msgctxt "#32003"
 msgid "Password"
 msgstr "Wachtwoord"
 
+msgctxt "#32004"
+msgid "Source"
+msgstr "Bron"
+
+msgctxt "#32005"
+msgid "M3U playlist URL"
+msgstr "M3U-link"
+
+msgctxt "#32006"
+msgid "EPG URL (XMLTV, optional)"
+msgstr "EPG-link (XMLTV, optioneel)"
+
+msgctxt "#32007"
+msgid "Xtream Codes"
+msgstr "Xtream Codes"
+
+msgctxt "#32008"
+msgid "M3U playlist"
+msgstr "M3U-afspeellijst"
+
 msgctxt "#32010"
 msgid "Display"
 msgstr "Weergave"
@@ -45,6 +65,10 @@ msgctxt "#32015"
 msgid "Pause and rewind live TV (timeshift)"
 msgstr "Live TV pauzeren en terugspoelen (timeshift)"
 
+msgctxt "#32016"
+msgid "Automatically play next episode"
+msgstr "Automatisch volgende aflevering"
+
 msgctxt "#32020"
 msgid "Advanced"
 msgstr "Geavanceerd"
@@ -65,9 +89,17 @@ msgctxt "#32024"
 msgid "Own TMDb API key (optional)"
 msgstr "Eigen TMDb API-sleutel (optioneel)"
 
+msgctxt "#32025"
+msgid "Download folder"
+msgstr "Downloadmap"
+
 msgctxt "#32101"
 msgid "For example http://myprovider.com:8080"
 msgstr "Bijvoorbeeld http://mijnprovider.nl:8080"
+
+msgctxt "#32105"
+msgid "An M3U link with username/password is automatically used as Xtream"
+msgstr "Een M3U-link met gebruikersnaam/wachtwoord wordt automatisch als Xtream gebruikt"
 
 msgctxt "#32111"
 msgid "For example NL,BE,DE,UK,EN,US"
@@ -80,3 +112,11 @@ msgstr "Kan stabieler zijn en maakt pauzeren van live TV mogelijk"
 msgctxt "#32115"
 msgid "Uses InputStream FFmpeg Direct when installed"
 msgstr "Gebruikt InputStream FFmpeg Direct (indien geinstalleerd)"
+
+msgctxt "#32116"
+msgid "Uses Up Next if installed, otherwise a 10 second countdown"
+msgstr "Gebruikt Up Next indien geinstalleerd, anders een aftelling van 10 seconden"
+
+msgctxt "#32125"
+msgid "Empty = add-on data folder"
+msgstr "Leeg = map van de add-on"

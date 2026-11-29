@@ -7,14 +7,14 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Kodi-20%20%7C%2021-17B2E7?style=for-the-badge&logo=kodi&logoColor=white">
-  <img src="https://img.shields.io/badge/versie-3.1.0-6FA8FF?style=for-the-badge">
+  <img src="https://img.shields.io/badge/versie-3.2.0-6FA8FF?style=for-the-badge">
   <img src="https://img.shields.io/badge/licentie-MIT-green?style=for-the-badge">
   <img src="https://img.shields.io/badge/taal-Nederlands-orange?style=for-the-badge">
 </p>
 
 ---
 
-> **Belangrijk:** Xstraem levert **zelf geen zenders, films of series**. Het is alleen een speler. Je hebt een eigen, **legaal** IPTV-abonnement nodig dat met *Xtream Codes* werkt (server-adres, gebruikersnaam en wachtwoord). Je gegevens blijven op je eigen apparaat en gaan alleen naar jouw provider.
+> **Belangrijk:** Xstraem levert **zelf geen zenders, films of series**. Het is alleen een speler. Je hebt een eigen, **legaal** IPTV-abonnement nodig: een *Xtream Codes*-account (server-adres, gebruikersnaam en wachtwoord) **of** een *M3U-afspeellijst*. Je gegevens blijven op je eigen apparaat en gaan alleen naar jouw provider.
 
 ## Inhoud
 - [Wat kan Xstraem?](#wat-kan-xstraem)
@@ -56,6 +56,14 @@
 
 ### Series
 - Serie â†’ **seizoenen** â†’ **afleveringen**, met beschrijving, afbeelding en duur.
+
+### Nieuw in 3.2
+| Functie | Uitleg |
+|---|---|
+| **Meerdere profielen** | Meerdere providers of accounts naast elkaar. Wisselen via *Extra's → Profielen*. Elk profiel heeft een eigen cache |
+| **M3U-afspeellijsten** | Werkt ook met providers die alleen een M3U-link geven: zenders, films en series per groep, met landen, zoeken, favorieten en de Kodi TV-gids (met eigen EPG-link). Een M3U-link mét gebruikersnaam en wachtwoord gebruikt Xstraem automatisch als Xtream-account, voor alle extra functies |
+| **Automatisch volgende aflevering** | Met de officiële **Up Next**-add-on krijg je een mooi venster met aftelling aan het einde van een aflevering. Zonder Up Next toont Xstraem zelf een aftelling van 10 seconden |
+| **Downloaden** | Films en afleveringen downloaden via het contextmenu. De download loopt op de achtergrond met voortgang, is te stoppen, en de bestanden staan onder *Extra's → Downloads* (ook naar een netwerkmap) |
 
 ### Handig
 | Functie | Uitleg |
@@ -99,7 +107,7 @@ Werkt op **Windows, Android / Android TV, Fire TV, Nvidia Shield, Linux, macOS e
 Klaar. Nieuwe versies komen voortaan automatisch binnen.
 
 ### Methode 2: los zip-bestand
-Download [`plugin.video.xstraem-3.1.0.zip`](https://holtenbronxnl.github.io/xstraem/kodi/plugin.video.xstraem/plugin.video.xstraem-3.1.0.zip) (of pak hem van de [Releases](https://github.com/HoltenbronxNL/xstraem/releases)-pagina), zet het op je apparaat en kies in Kodi **Add-ons â†’ Installeren vanuit zip-bestand**.
+Download [`plugin.video.xstraem-3.2.0.zip`](https://holtenbronxnl.github.io/xstraem/kodi/plugin.video.xstraem/plugin.video.xstraem-3.2.0.zip) (of pak hem van de [Releases](https://github.com/HoltenbronxNL/xstraem/releases)-pagina), zet het op je apparaat en kies in Kodi **Add-ons â†’ Installeren vanuit zip-bestand**.
 *Let op: met deze methode krijg je geen automatische updates.*
 
 ---
@@ -115,6 +123,9 @@ Download [`plugin.video.xstraem-3.1.0.zip`](https://holtenbronxnl.github.io/xstr
    | Wachtwoord | van je provider |
 3. Kies onder **Weergave â†’ Landen** welke landen je wilt zien, bijvoorbeeld `NL,BE,DE,UK,EN,US`.
 4. Klik op **OK**. Klaar.
+
+**Heb je alleen een M3U-link?** Zet in de instellingen **Bron** op *M3U-afspeellijst* en vul de **M3U-link** in (en eventueel een **EPG-link** voor de programmagids).
+**Meer accounts?** Voeg ze toe via *Extra's → Profielen → Profiel toevoegen*.
 
 > Tip: je landcodes zie je zelf terug in *Live TV â†’ Alle landen...*. Daar staan alle landen die jouw provider aanbiedt.
 
@@ -175,10 +186,12 @@ Wil je de gids verversen of een land toevoegen? Pas je landen aan en voer *Kodi 
 | Weergave | Nu/Straks in zenderlijst | aan | Uitzetten maakt de lijsten iets sneller |
 | Weergave | Items per pagina | 40 | Films en series per pagina |
 | Weergave | Live TV pauzeren/terugspoelen | aan | Gebruikt InputStream FFmpeg Direct (standaard aanwezig in Kodi) |
+| Weergave | Automatisch volgende aflevering | aan | Via Up Next, of een eigen aftelling van 10 seconden |
 | Weergave | Live als .ts | uit | Aanzetten maakt **pauzeren van live TV** mogelijk en is soms stabieler |
 | Geavanceerd | Cache-duur | 12 uur | Hoe lang lijsten bewaard blijven |
 | Geavanceerd | Volwassen content verbergen | aan | |
 | Geavanceerd | PIN | leeg | Gevraagd bij volwassen categorieÃ«n (als die zichtbaar zijn) |
+| Geavanceerd | Downloadmap | add-onmap | Elke map, ook een netwerkmap (smb://, nfs://) |
 | Geavanceerd | Eigen TMDb-sleutel | leeg | Optioneel, voor *Vergelijkbare films* |
 
 ---
@@ -218,6 +231,11 @@ Zet *Instellingen â†’ Weergave â†’ Live als .ts* aan. Controleer ook o
 <details><summary><b>Ik zie mijn land niet</b></summary>
 
 Kijk in *Live TV â†’ Alle landen...* welke code jouw provider gebruikt en voeg die toe bij *Instellingen â†’ Landen*.
+</details>
+
+<details><summary><b>Downloaden lukt niet of zender stopt tijdens downloaden</b></summary>
+
+Een download gebruikt een verbinding van je abonnement. Mag je maar 1 verbinding tegelijk gebruiken, dan kun je tijdens het downloaden niet kijken.
 </details>
 
 <details><summary><b>Lijsten zijn verouderd</b></summary>

@@ -53,11 +53,50 @@ def setting_int(key, default):
         return default
 
 
-SERVER = setting('server').strip().rstrip('/')
-if SERVER and not SERVER.startswith('http'):
-    SERVER = 'http://' + SERVER
-USER = setting('username').strip()
-PASS = setting('password').strip()
+XTREAM_LINK_RE = re.compile(r'^(https?://[^/]+)/(?:get|player_api)\.php\?.*?username=([^&]+).*?password=([^&]+)', re.I)
+
+
+def _load_profiles():
+    try:
+        with open(os.path.join(PROFILE, 'profiles.json'), 'r', encoding='utf-8') as f:
+            return json.load(f)
+    except Exception:
+        return {'active': -1, 'list': []}
+
+
+def _resolve_source():
+    """Bepaalt de actieve bron: het standaardprofiel uit de instellingen of een extra profiel."""
+    profs = _load_profiles()
+    act = profs.get('active', -1)
+    if 0 <= act < len(profs.get('list', [])):
+        p = profs['list'][act]
+        src = dict(p)
+    else:
+        src = {'name': 'Standaard', 'type': 'm3u' if setting('source_type', '0') == '1' else 'xtream',
+               'server': setting('server'), 'username': setting('username'), 'password': setting('password'),
+               'm3u_url': setting('m3u_url'), 'epg_url': setting('epg_url')}
+    src = {k: (v.strip() if isinstance(v, str) else v) for k, v in src.items()}
+    if src.get('type') == 'm3u':
+        m = XTREAM_LINK_RE.match(src.get('m3u_url') or '')
+        if m:  # M3U-link met Xtream-gegevens: gebruik de rijkere Xtream-API
+            src.update({'type': 'xtream', 'server': m.group(1), 'username': urllib.parse.unquote(m.group(2)),
+                        'password': urllib.parse.unquote(m.group(3))})
+    srv = (src.get('server') or '').rstrip('/')
+    if srv and not srv.startswith('http'):
+        srv = 'http://' + srv
+    src['server'] = srv
+    return src
+
+
+SOURCE = _resolve_source()
+MODE = SOURCE.get('type', 'xtream')
+SERVER = SOURCE.get('server', '')
+USER = SOURCE.get('username', '')
+PASS = SOURCE.get('password', '')
+M3U_URL = SOURCE.get('m3u_url', '')
+EPG_URL = SOURCE.get('epg_url', '')
+AUTONEXT = setting_bool('autonext', True)
+DOWNLOAD_PATH = setting('download_path').strip() or os.path.join(PROFILE, 'downloads')
 COUNTRIES = [c.strip().upper() for c in setting('countries', 'NL,BE,DE,UK,EN,US').split(',') if c.strip()]
 PAGE_SIZE = max(10, setting_int('page_size', 40))
 CACHE_TTL = max(1, setting_int('cache_hours', 12)) * 3600
@@ -393,7 +432,50 @@ def play_url(kind, iid, ext='', **extra):
 # ---------------------------------------------------------------------------
 # Categorieen per land
 # ---------------------------------------------------------------------------
+M3U_ATTR_RE = re.compile(r'([\w-]+)="([^"]*)"')
+
+
+def m3u_data():
+    def build():
+        prog = xbmcgui.DialogProgress()
+        prog.create('Xstraem', 'Afspeellijst ophalen en verwerken (eenmalig)...')
+        try:
+            text = http_get(M3U_URL, timeout=300).decode('utf-8', 'replace')
+        finally:
+            prog.close()
+        data = {'live': {}, 'vod': {}, 'series': {}}
+        info = None
+        for raw in text.splitlines():
+            line = raw.strip()
+            if line.startswith('#EXTINF'):
+                attrs = dict(M3U_ATTR_RE.findall(line))
+                name = line.split(',', 1)[1].strip() if ',' in line else attrs.get('tvg-name', '')
+                info = {'name': name or attrs.get('tvg-name') or 'Naamloos', 'stream_icon': attrs.get('tvg-logo', ''),
+                        'epg_channel_id': attrs.get('tvg-id', ''), 'group': attrs.get('group-title') or 'Overig',
+                        'catchup_days': attrs.get('catchup-days') or attrs.get('timeshift') or ''}
+            elif line and not line.startswith('#') and info:
+                kind = 'vod' if '/movie/' in line else ('series' if '/series/' in line else 'live')
+                info['_url'] = line
+                info['stream_id'] = hashlib.md5(line.encode('utf-8')).hexdigest()[:12]
+                data[kind].setdefault(info['group'], []).append(info)
+                info = None
+        return data
+    return cached('m3u|%s' % M3U_URL, CACHE_TTL, build)
+
+
+def m3u_cat_id(group):
+    return hashlib.md5(group.encode('utf-8')).hexdigest()[:10]
+
+
 def categories(kind):
+    if MODE == 'm3u':
+        out = []
+        for group in m3u_data()[kind]:
+            adult = is_adult(group)
+            if adult and HIDE_ADULT:
+                continue
+            out.append({'id': m3u_cat_id(group), 'name': group, 'country': cat_country(group), 'adult': adult})
+        return out
     act = {'live': 'get_live_categories', 'vod': 'get_vod_categories', 'series': 'get_series_categories'}[kind]
     cats = api('action=' + act) or []
     out = []
@@ -412,6 +494,11 @@ def my_categories(kind):
 
 
 def streams_in(kind, cat_id):
+    if MODE == 'm3u':
+        for group, items in m3u_data()[kind].items():
+            if m3u_cat_id(group) == cat_id:
+                return items
+        return []
     act = {'live': 'get_live_streams', 'vod': 'get_vod_streams', 'series': 'get_series'}[kind]
     return api('action=%s&category_id=%s' % (act, cat_id)) or []
 
@@ -419,6 +506,15 @@ def streams_in(kind, cat_id):
 def streams_in_many(kind, cats):
     """Een groot verzoek per soort, gefilterd op de gekozen categorieen en apart gecachet."""
     names = {c['id']: c['name'] for c in cats}
+    if MODE == 'm3u':
+        out = []
+        for group, items in m3u_data()[kind].items():
+            if m3u_cat_id(group) in names:
+                for it in items:
+                    it = dict(it)
+                    it['_cat'] = group
+                    out.append(it)
+        return [s for s in out if not HEADER_RE.match(s.get('name') or '')]
     key = 'many|%s|%s|%s|%s' % (SERVER, USER, kind, hashlib.md5(','.join(sorted(names)).encode()).hexdigest())
 
     def build():
@@ -495,6 +591,8 @@ def live_stream_url(sid, force_ts=False):
 
 
 def short_epg(sid, limit=2):
+    if MODE == 'm3u':
+        return []
     try:
         data = api('action=get_short_epg&stream_id=%s&limit=%d' % (sid, limit), ttl=600, timeout=12)
         return data.get('epg_listings') or []
@@ -542,7 +640,7 @@ def channel_item(s, cat_name=''):
     menu += fav_menu('live', sid, name, icon)
     info = {'title': name, 'plot': plot or cat_name, 'mediatype': 'video'}
     li = make_item(label, {'icon': icon, 'thumb': icon}, info, playable=True, menu=menu)
-    return play_url('live', sid), li
+    return play_url('live', sid, u=s.get('_url')), li
 
 
 def list_live(cat):
@@ -567,6 +665,10 @@ def render_live(items, with_epg=True):
 
 
 def show_epg(sid, name):
+    if MODE == 'm3u':
+        xbmcgui.Dialog().ok('Programmagids', 'Bij een M3U-afspeellijst is de programmagids beschikbaar via '
+                            'Extra\'s > Kodi TV-gids koppelen (vul dan een EPG-URL in).')
+        return
     listings = short_epg(sid, 12)
     if not listings:
         xbmcgui.Dialog().ok('Programmagids', 'Geen programmagegevens voor %s.' % name)
@@ -585,6 +687,9 @@ def show_epg(sid, name):
 # Catch-up
 # ---------------------------------------------------------------------------
 def menu_catchup():
+    if MODE == 'm3u':
+        note('Terugkijken werkt alleen met een Xtream Codes-account.')
+        return end()
     cats = [c for c in my_categories('live')]
     chans = [s for s in streams_in_many('live', cats) if str(s.get('tv_archive')) == '1']
     if not chans:
@@ -630,6 +735,8 @@ def list_catchup_channel(sid, name):
 # Films
 # ---------------------------------------------------------------------------
 def vod_info(sid):
+    if MODE == 'm3u':
+        return {}
     try:
         return api('action=get_vod_info&vod_id=%s' % sid, ttl=7 * 86400, timeout=15) or {}
     except Exception:
@@ -667,10 +774,12 @@ def movie_item(s, info=None):
     tmdb = i.get('tmdb_id') or s.get('tmdb')
     if tmdb:
         menu.append(('Vergelijkbare films', 'Container.Update(%s)' % build_url(action='similar', tmdb=tmdb)))
+    menu.append(('Downloaden', 'RunPlugin(%s)' % build_url(action='download', kind='vod', id=sid, ext=ext,
+                                                         name=name, u=s.get('_url'))))
     menu += fav_menu('vod', sid, name, poster, ext)
     li = make_item(label, {'poster': poster, 'thumb': poster, 'icon': poster, 'fanart': fanart}, d,
                    playable=True, menu=menu)
-    return play_url('vod', sid, ext), li
+    return play_url('vod', sid, ext, u=s.get('_url')), li
 
 
 def render_movies(items, page, action, **extra):
@@ -723,7 +832,8 @@ def surprise():
                                                      i.get('plot') or 'Geen beschrijving.')
         choice = xbmcgui.Dialog().yesnocustom('Verras me!', txt, 'Andere film', 'Stoppen', 'Afspelen')
         if choice == 1:
-            url = '%s/movie/%s/%s/%s.%s' % (SERVER, USER, PASS, s.get('stream_id'), s.get('container_extension') or 'mp4')
+            url = s.get('_url') or '%s/movie/%s/%s/%s.%s' % (SERVER, USER, PASS, s.get('stream_id'),
+                                                             s.get('container_extension') or 'mp4')
             li = xbmcgui.ListItem(clean_name(s.get('name')), path=url)
             poster = i.get('movie_image') or s.get('stream_icon')
             li.setArt({'poster': poster, 'thumb': poster})
@@ -781,6 +891,8 @@ def series_item(s):
 
 
 def list_series(cat, page):
+    if MODE == 'm3u':
+        return render_movies(streams_in('series', cat), page, 'list', kind='series', cat=cat)
     render_series(streams_in('series', cat), page, 'list', kind='series', cat=cat)
 
 
@@ -812,7 +924,10 @@ def all_in_country(kind, country, page):
         render_movies(uniq, page, 'all_in_country', kind=kind, country=country)
     else:
         uniq.sort(key=lambda x: str(x.get('last_modified') or ''), reverse=True)
-        render_series(uniq, page, 'all_in_country', kind=kind, country=country)
+        if MODE == 'm3u':
+            render_movies(uniq, page, 'all_in_country', kind=kind, country=country)
+        else:
+            render_series(uniq, page, 'all_in_country', kind=kind, country=country)
 
 
 def sport_now():
@@ -901,7 +1016,11 @@ def list_episodes(sid, season):
         ext = e.get('container_extension') or 'mkv'
         li = make_item('%sx%02d  %s' % (season, int(num) if str(num).isdigit() else 0, title),
                        {'thumb': thumb, 'icon': thumb, 'fanart': fanart}, d, playable=True,
-                       menu=[('Volledige info', 'Action(Info)')])
+                       menu=[('Volledige info', 'Action(Info)'),
+                             ('Downloaden', 'RunPlugin(%s)' % build_url(
+                                 action='download', kind='series', id=e.get('id'), ext=ext,
+                                 name='%s S%02dE%02d %s' % (show, int(season) if str(season).isdigit() else 0,
+                                                            int(num) if str(num).isdigit() else 0, title)))])
         xbmcplugin.addDirectoryItem(HANDLE, play_url('series', e.get('id'), ext, series=sid, s=season, e=num),
                                     li, isFolder=False)
     end('episodes', [xbmcplugin.SORT_METHOD_EPISODE, xbmcplugin.SORT_METHOD_LABEL])
@@ -950,7 +1069,10 @@ def ffmpegdirect_ok():
 def do_play(p):
     kind, iid, ext = p.get('kind'), p.get('id'), p.get('ext') or ''
     use_ts_shift = kind == 'live' and TIMESHIFT and ffmpegdirect_ok()
-    if kind == 'live':
+    if p.get('u'):
+        url = p['u']
+        use_ts_shift = use_ts_shift and url.endswith('.ts')
+    elif kind == 'live':
         url = live_stream_url(iid, force_ts=use_ts_shift)
     elif kind == 'vod':
         url = '%s/movie/%s/%s/%s.%s' % (SERVER, USER, PASS, iid, ext or 'mp4')
@@ -968,7 +1090,27 @@ def do_play(p):
                      'ts': int(time.time())})
     elif name:
         history_add({'key': fav_key(kind, iid), 'kind': kind, 'id': iid, 'ext': ext, 'name': name,
-                     'icon': icon, 'ts': int(time.time())})
+                     'icon': icon, 'u': p.get('u'), 'ts': int(time.time())})
+    win = xbmcgui.Window(10000)
+    win.clearProperty('xstraem.next')
+    if kind == 'series' and p.get('series') and AUTONEXT:
+        nxt = next_episode(p.get('series'), p.get('s'), p.get('e'))
+        if nxt:
+            season, ep = nxt
+            num = ep.get('episode_num') or 0
+            ei = ep.get('info') or {}
+            show = xbmc.getInfoLabel('ListItem.TVShowTitle')
+            win.setProperty('xstraem.next', json.dumps({
+                'playing': url, 'show': show,
+                'play_url': play_url('series', ep.get('id'), ep.get('container_extension') or 'mkv',
+                                     series=p.get('series'), s=season, e=num),
+                'current': {'title': name, 'season': int(p.get('s') or 0), 'episode': int(p.get('e') or 0),
+                            'thumb': icon},
+                'next': {'title': re.sub(r'^.*?S\d+\s*E\d+\s*-?\s*', '', ep.get('title') or '') or 'Aflevering %s' % num,
+                         'season': int(season) if str(season).isdigit() else 0,
+                         'episode': int(num) if str(num).isdigit() else 0,
+                         'plot': ei.get('plot') or '', 'thumb': ei.get('movie_image') or icon,
+                         'runtime': int(ei.get('duration_secs') or 0)}}))
     li = xbmcgui.ListItem(name, path=url, offscreen=True)
     li.setContentLookup(False)
     if use_ts_shift:
@@ -1016,7 +1158,7 @@ def saved_item(f, menu_extra=None):
     if kind == 'series':
         add(label, build_url(action='seasons', id=iid), art={'thumb': icon, 'poster': icon, 'icon': icon}, menu=menu)
     else:
-        add(label, play_url(kind, iid, f.get('ext', '')), folder=False,
+        add(label, play_url(kind, iid, f.get('ext', ''), u=f.get('u')), folder=False,
             art={'thumb': icon, 'poster': icon, 'icon': icon}, info={'title': name}, menu=menu)
 
 
@@ -1093,6 +1235,9 @@ def do_search(scope, q=None):
             elif kind == 'vod':
                 url, li = movie_item(s)
                 xbmcplugin.addDirectoryItem(HANDLE, url, li, isFolder=False)
+            elif MODE == 'm3u':
+                url, li = movie_item(s)
+                xbmcplugin.addDirectoryItem(HANDLE, url, li, isFolder=False)
             else:
                 url, li = series_item(s)
                 xbmcplugin.addDirectoryItem(HANDLE, url, li, isFolder=True)
@@ -1112,6 +1257,10 @@ def account_data(ttl=3600):
 
 
 def show_account():
+    if MODE == 'm3u':
+        xbmcgui.Dialog().textviewer('Account', '[B]Profiel:[/B] %s\n[B]Bron:[/B] M3U-afspeellijst\n[B]URL:[/B] %s\n'
+                                    '[B]EPG:[/B] %s' % (SOURCE.get('name'), M3U_URL, EPG_URL or '-'))
+        return
     try:
         d = account_data(ttl=60)
     except Exception as e:
@@ -1137,6 +1286,8 @@ def show_account():
 
 
 def expiry_warning():
+    if MODE == 'm3u':
+        return
     stamp = os.path.join(PROFILE, 'expiry_check')
     if os.path.exists(stamp) and time.time() - os.path.getmtime(stamp) < 86400:
         return
@@ -1191,7 +1342,7 @@ def pvr_setup():
         if str(s.get('tv_archive')) == '1':
             attrs += ' catchup="xc" catchup-days="%s"' % (s.get('tv_archive_duration') or 7)
         lines.append('#EXTINF:-1 %s,%s' % (attrs, name))
-        lines.append('%s/live/%s/%s/%s.ts' % (SERVER, USER, PASS, sid))
+        lines.append(s.get('_url') or '%s/live/%s/%s/%s.ts' % (SERVER, USER, PASS, sid))
     m3u_path = os.path.join(PROFILE, 'xstraem_tv.m3u')
     with open(m3u_path, 'w', encoding='utf-8') as f:
         f.write('\n'.join(lines) + '\n')
@@ -1200,9 +1351,11 @@ def pvr_setup():
     epg_path = os.path.join(PROFILE, 'xstraem_epg.xml')
     kept = 0
     try:
-        resp = urllib.request.urlopen(urllib.request.Request(
-            '%s/xmltv.php?username=%s&password=%s' % (SERVER, urllib.parse.quote(USER), urllib.parse.quote(PASS)),
-            headers={'User-Agent': UA}), timeout=600)
+        if MODE == 'm3u' and not EPG_URL:
+            raise ValueError('geen EPG-URL ingesteld')
+        epg_src = EPG_URL if MODE == 'm3u' else '%s/xmltv.php?username=%s&password=%s' % (
+            SERVER, urllib.parse.quote(USER), urllib.parse.quote(PASS))
+        resp = urllib.request.urlopen(urllib.request.Request(epg_src, headers={'User-Agent': UA}), timeout=600)
         with open(epg_path, 'w', encoding='utf-8') as out:
             out.write('<?xml version="1.0" encoding="UTF-8"?>\n<tv>\n')
             root = None
@@ -1241,7 +1394,7 @@ def pvr_setup():
                  ('m3uPathType', '0'), ('m3uPath', m3u_path), ('m3uCache', 'true'),
                  ('epgPathType', '0' if kept else '1'),
                  ('epgPath', epg_path),
-                 ('epgUrl', '%s/xmltv.php?username=%s&password=%s' % (SERVER, USER, PASS)),
+                 ('epgUrl', EPG_URL if MODE == 'm3u' else '%s/xmltv.php?username=%s&password=%s' % (SERVER, USER, PASS)),
                  ('epgCache', 'true'), ('catchupEnabled', 'true'), ('logoPathType', '1')):
         text = _xml_set(text, k, v)
     with open(inst, 'w', encoding='utf-8') as f:
@@ -1281,7 +1434,7 @@ def main_menu():
         elif h.get('kind') == 'series':
             url, folder = build_url(action='seasons', id=h['id']), True
         else:
-            url, folder = play_url(h['kind'], h['id'], h.get('ext', '')), False
+            url, folder = play_url(h['kind'], h['id'], h.get('ext', ''), u=h.get('u')), False
         add('[COLOR %s]Verder kijken:[/COLOR] %s' % (ACCENT, h.get('name')), url, folder=folder,
             art={'thumb': h.get('icon'), 'icon': h.get('icon')}, info={'title': h.get('name')})
     items = [
@@ -1312,13 +1465,211 @@ def movies_home():
 def tools_menu():
     add('Kodi TV-gids koppelen (PVR + EPG + terugkijken)', build_url(action='pvr_setup'), folder=False,
         playable=False, icon='DefaultAddonPVRClient.png')
+    add('Profielen  [COLOR %s](actief: %s)[/COLOR]' % (DIM, SOURCE.get('name')), build_url(action='profiles'),
+        icon='DefaultUser.png')
+    add('Downloads', build_url(action='downloads'), icon='DefaultFolder.png')
+    if not xbmc.getCondVisibility('System.HasAddon(service.upnext)'):
+        add('Up Next installeren (volgende aflevering met aftelling)', build_url(action='install_upnext'),
+            folder=False, playable=False, icon='DefaultAddonService.png')
     add('Account en abonnement', build_url(action='account'), folder=False, playable=False, icon='DefaultUser.png')
     add('Cache vernieuwen', build_url(action='clear_cache'), folder=False, playable=False, icon='DefaultAddonService.png')
     add('Instellingen', build_url(action='settings'), folder=False, playable=False, icon='DefaultAddonProgram.png')
     end()
 
 
-def clear_cache():
+# ---------------------------------------------------------------------------
+# Downloads
+# ---------------------------------------------------------------------------
+def safe_filename(name):
+    n = re.sub(r'\[/?(COLOR|B|I)[^\]]*\]', '', name or 'video')
+    n = re.sub(r'[\\/:*?"<>|]+', ' ', n)
+    return re.sub(r'\s+', ' ', n).strip()[:120] or 'video'
+
+
+def _join(folder, name):
+    return folder.rstrip('/\\') + ('/' if '://' in folder else os.sep) + name
+
+
+def download(p):
+    kind, iid, ext = p.get('kind'), p.get('id'), p.get('ext') or 'mp4'
+    if p.get('u'):
+        url = p['u']
+        ext = url.rsplit('.', 1)[-1] if '.' in url.rsplit('/', 1)[-1] else ext
+    elif kind == 'vod':
+        url = '%s/movie/%s/%s/%s.%s' % (SERVER, USER, PASS, iid, ext)
+    else:
+        url = '%s/series/%s/%s/%s.%s' % (SERVER, USER, PASS, iid, ext)
+    win = xbmcgui.Window(10000)
+    if win.getProperty('xstraem.dl.active'):
+        xbmcgui.Dialog().ok('Downloaden', 'Er loopt al een download:\n%s\n\nWacht tot die klaar is.' %
+                            win.getProperty('xstraem.dl.active'))
+        return
+    if not xbmcvfs.exists(DOWNLOAD_PATH.rstrip('/\\') + '/'):
+        xbmcvfs.mkdirs(DOWNLOAD_PATH)
+    name = safe_filename(p.get('name'))
+    dest = _join(DOWNLOAD_PATH, '%s.%s' % (name, ext))
+    if not xbmcgui.Dialog().yesno('Downloaden', '%s\n\nOpslaan in: %s\n\nLet op: tijdens het downloaden gebruik je '
+                                  'een verbinding van je abonnement.' % (name, DOWNLOAD_PATH)):
+        return
+    win.setProperty('xstraem.dl.active', name)
+    win.clearProperty('xstraem.dl.cancel')
+    bar = xbmcgui.DialogProgressBG()
+    bar.create('Xstraem download', name)
+    monitor = xbmc.Monitor()
+    ok = False
+    try:
+        req = urllib.request.Request(url, headers={'User-Agent': UA})
+        with urllib.request.urlopen(req, timeout=60) as r:
+            total = int(r.headers.get('Content-Length') or 0)
+            f = xbmcvfs.File(dest, 'w')
+            done, last = 0, 0
+            try:
+                while True:
+                    if monitor.abortRequested() or win.getProperty('xstraem.dl.cancel'):
+                        raise RuntimeError('geannuleerd')
+                    chunk = r.read(1024 * 512)
+                    if not chunk:
+                        break
+                    f.write(bytearray(chunk))
+                    done += len(chunk)
+                    if time.time() - last > 1:
+                        last = time.time()
+                        pct = int(done * 100 / total) if total else 0
+                        bar.update(pct, 'Xstraem download', '%s  %.0f / %s MB' % (
+                            name, done / 1048576.0, '%.0f' % (total / 1048576.0) if total else '?'))
+            finally:
+                f.close()
+        ok = True
+    except Exception as e:
+        log('download mislukt: %s' % e)
+        xbmcvfs.delete(dest)
+        notify('Download gestopt: %s' % e, 5000)
+    finally:
+        bar.close()
+        win.clearProperty('xstraem.dl.active')
+    if ok:
+        notify('Download klaar: %s' % name, 5000)
+
+
+def list_downloads():
+    win = xbmcgui.Window(10000)
+    if win.getProperty('xstraem.dl.active'):
+        add('[COLOR %s]Bezig:[/COLOR] %s  [COLOR %s](klik om te stoppen)[/COLOR]' % (
+            ACCENT, win.getProperty('xstraem.dl.active'), DIM), build_url(action='download_cancel'),
+            folder=False, playable=False)
+    folder = DOWNLOAD_PATH.rstrip('/\\') + ('/' if '://' in DOWNLOAD_PATH else os.sep)
+    files = []
+    if xbmcvfs.exists(folder):
+        files = sorted(xbmcvfs.listdir(folder)[1])
+    if not files and not win.getProperty('xstraem.dl.active'):
+        note('Nog geen downloads. Kies "Downloaden" in het contextmenu van een film of aflevering.')
+    for fn in files:
+        full = folder + fn
+        size = xbmcvfs.Stat(full).st_size() / 1048576.0
+        li = make_item('%s  [COLOR %s]%.0f MB[/COLOR]' % (fn, DIM, size), {'icon': 'DefaultVideo.png'},
+                       {'title': os.path.splitext(fn)[0]},
+                       menu=[('Verwijderen', 'RunPlugin(%s)' % build_url(action='download_delete', f=full))])
+        xbmcplugin.addDirectoryItem(HANDLE, full, li, isFolder=False)
+    end('videos', cache=False)
+
+
+def download_delete(f):
+    if xbmcgui.Dialog().yesno('Verwijderen', 'Dit bestand verwijderen?\n%s' % f):
+        xbmcvfs.delete(f)
+        xbmc.executebuiltin('Container.Refresh')
+
+
+# ---------------------------------------------------------------------------
+# Profielen
+# ---------------------------------------------------------------------------
+def _save_profiles(data):
+    _save('profiles.json', data)
+    clear_cache(silent=True)
+
+
+def list_profiles():
+    profs = _load_profiles()
+    act = profs.get('active', -1)
+    mark = lambda on: '[COLOR %s]> [/COLOR]' % ACCENT if on else '   '
+    add('%sStandaard (uit instellingen)' % mark(act == -1), build_url(action='profile_use', i=-1), folder=False,
+        playable=False, icon='DefaultUser.png')
+    for i, p in enumerate(profs.get('list', [])):
+        typ = 'M3U' if p.get('type') == 'm3u' else 'Xtream'
+        add('%s%s  [COLOR %s]%s[/COLOR]' % (mark(act == i), p.get('name'), DIM, typ),
+            build_url(action='profile_use', i=i), folder=False, playable=False, icon='DefaultUser.png',
+            menu=[('Profiel verwijderen', 'RunPlugin(%s)' % build_url(action='profile_del', i=i))])
+    add('[B]Profiel toevoegen...[/B]', build_url(action='profile_add'), folder=False, playable=False,
+        icon='DefaultAddSource.png')
+    end(cache=False)
+
+
+def profile_add():
+    d = xbmcgui.Dialog()
+    typ = d.select('Soort account', ['Xtream Codes (server, gebruikersnaam, wachtwoord)',
+                                     'M3U-afspeellijst (link)'])
+    if typ < 0:
+        return
+    name = d.input('Naam van dit profiel (bijv. "Thuis" of "Provider 2")')
+    if not name:
+        return
+    if typ == 0:
+        server = d.input('Server-URL (bijv. http://provider.nl:8080)')
+        user = d.input('Gebruikersnaam')
+        pw = d.input('Wachtwoord', option=xbmcgui.ALPHANUM_HIDE_INPUT)
+        if not (server and user and pw):
+            return
+        prof = {'name': name, 'type': 'xtream', 'server': server, 'username': user, 'password': pw}
+        try:
+            srv = server.rstrip('/') if server.startswith('http') else 'http://' + server.rstrip('/')
+            info = http_json('%s/player_api.php?username=%s&password=%s' % (
+                srv, urllib.parse.quote(user), urllib.parse.quote(pw)), timeout=20)
+            if not (info.get('user_info') or {}).get('auth'):
+                if not d.yesno('Profiel', 'Inloggen lukte niet met deze gegevens. Toch opslaan?'):
+                    return
+        except Exception as e:
+            if not d.yesno('Profiel', 'Kon de server niet bereiken (%s). Toch opslaan?' % e):
+                return
+    else:
+        url = d.input('M3U-link')
+        if not url:
+            return
+        epg = d.input('EPG-link (XMLTV, optioneel)')
+        prof = {'name': name, 'type': 'm3u', 'm3u_url': url, 'epg_url': epg}
+        if XTREAM_LINK_RE.match(url):
+            d.ok('Profiel', 'Dit is een Xtream-link. Xstraem gebruikt automatisch de Xtream-gegevens, zodat je ook '
+                            'programmagids, terugkijken en film-info krijgt.')
+    profs = _load_profiles()
+    profs.setdefault('list', []).append(prof)
+    profs['active'] = len(profs['list']) - 1
+    _save_profiles(profs)
+    notify('Profiel "%s" toegevoegd en actief' % name)
+    xbmc.executebuiltin('Container.Refresh')
+
+
+def profile_use(i):
+    profs = _load_profiles()
+    profs['active'] = int(i)
+    _save_profiles(profs)
+    name = 'Standaard' if int(i) < 0 else profs['list'][int(i)].get('name')
+    notify('Actief profiel: %s' % name)
+    xbmc.executebuiltin('Container.Refresh')
+
+
+def profile_del(i):
+    profs = _load_profiles()
+    i = int(i)
+    if 0 <= i < len(profs.get('list', [])) and xbmcgui.Dialog().yesno('Profiel', 'Profiel "%s" verwijderen?' %
+                                                                      profs['list'][i].get('name')):
+        profs['list'].pop(i)
+        if profs.get('active') == i:
+            profs['active'] = -1
+        elif profs.get('active', -1) > i:
+            profs['active'] -= 1
+        _save_profiles(profs)
+        xbmc.executebuiltin('Container.Refresh')
+
+
+def clear_cache(silent=False):
     n = 0
     for fn in os.listdir(CACHE_DIR):
         try:
@@ -1326,7 +1677,8 @@ def clear_cache():
             n += 1
         except Exception:
             pass
-    notify('Cache gewist (%d bestanden)' % n)
+    if not silent:
+        notify('Cache gewist (%d bestanden)' % n)
 
 
 def router():
@@ -1335,8 +1687,16 @@ def router():
     if a == 'settings':
         ADDON.openSettings()
         return
-    if not (SERVER and USER and PASS):
-        xbmcgui.Dialog().ok('Xstraem', 'Welkom! Vul eerst je server, gebruikersnaam en wachtwoord in.')
+    if a in ('profiles', 'profile_add', 'profile_use', 'profile_del'):
+        {'profiles': list_profiles, 'profile_add': profile_add}.get(a, lambda: None)()
+        if a == 'profile_use':
+            profile_use(p.get('i', -1))
+        elif a == 'profile_del':
+            profile_del(p.get('i', -1))
+        return
+    if not ((MODE == 'm3u' and M3U_URL) or (MODE != 'm3u' and SERVER and USER and PASS)):
+        xbmcgui.Dialog().ok('Xstraem', 'Welkom! Vul eerst je gegevens in: Xtream Codes (server, gebruikersnaam, '
+                                       'wachtwoord) of een M3U-link.')
         ADDON.openSettings()
         return
     page = int(p.get('page', 0) or 0)
@@ -1404,6 +1764,17 @@ def router():
             all_in_country(kind, p.get('country', ''), page)
         elif a == 'sport_now':
             sport_now()
+        elif a == 'download':
+            download(p)
+        elif a == 'downloads':
+            list_downloads()
+        elif a == 'download_cancel':
+            xbmcgui.Window(10000).setProperty('xstraem.dl.cancel', '1')
+            notify('Download wordt gestopt...')
+        elif a == 'download_delete':
+            download_delete(p.get('f'))
+        elif a == 'install_upnext':
+            xbmc.executebuiltin('InstallAddon(service.upnext)', True)
         elif a == 'surprise':
             surprise()
         elif a == 'tools':
