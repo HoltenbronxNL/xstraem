@@ -11,6 +11,7 @@ import random
 import base64
 import hashlib
 import datetime
+import unicodedata
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
@@ -133,7 +134,9 @@ PREFIX_RE = re.compile(r'^(\s*\|?\s*[A-Za-z]{2,3}\s*(\||\s-\s|:)\s*)+')
 HEADER_RE = re.compile(r'^\s*[#=*\-_~]{2,}.*[#=*\-_~]{2,}\s*$')
 KEEP_UPPER = {'II', 'III', 'IV', 'VI', 'VII', 'VIII', 'IX', 'XL', 'UK', 'US', 'USA', 'NL', 'HD', 'UHD', 'FHD',
               'SD', '4K', '8K', 'TV', 'NPO', 'RTL', 'SBS', 'CSI', 'FBI', 'NCIS', 'DC', 'NYPD', 'LA', 'BBC',
-              'HBO', 'MTV', 'ESPN', 'CNN', 'NBA', 'NFL', 'UFC', 'WWE', 'F1', 'MCU', 'AI', 'ID', 'CIA', 'NOS'}
+              'HBO', 'MTV', 'ESPN', 'CNN', 'NBA', 'NFL', 'UFC', 'WWE', 'F1', 'MCU', 'AI', 'ID', 'CIA', 'NOS',
+              'PPV', 'BTN', 'DE', 'BE', 'EN', 'NHL', 'MLB', 'MLS', 'UEFA', 'FIFA', 'KNVB', 'PSV', 'AZ', 'DAZN', 'TNT',
+              'BT', 'ATP', 'WTA', 'PGA', 'NCAA', 'VS', 'GP', 'MOTOGP', 'WRC', 'IBU', 'ISU', 'AFC', 'FC', 'SC'}
 DAYS = ['maandag', 'dinsdag', 'woensdag', 'donderdag', 'vrijdag', 'zaterdag', 'zondag']
 MONTHS = ['januari', 'februari', 'maart', 'april', 'mei', 'juni', 'juli', 'augustus', 'september',
           'oktober', 'november', 'december']
@@ -237,7 +240,14 @@ def first(v):
     return v or ''
 
 
+def norm(text):
+    """Superscript/speciale letters (zoals 'ᴿᴬᵂ') omzetten naar gewone tekst die elk Kodi-lettertype kan tonen."""
+    t = unicodedata.normalize('NFKC', text or '')
+    return ''.join(ch for ch in t if unicodedata.category(ch) not in ('So', 'Sk', 'Cc', 'Cf', 'Co', 'Cn')).strip()
+
+
 def clean_name(name):
+    name = norm(name)
     return re.sub(r'\s+', ' ', PREFIX_RE.sub('', name or '')).strip() or (name or '')
 
 
@@ -930,6 +940,55 @@ def all_in_country(kind, country, page):
             render_series(uniq, page, 'all_in_country', kind=kind, country=country)
 
 
+EV_DATE_RE = re.compile(r'(?:mon|tue|wed|thu|fri|sat|sun)\w*\s+(\d{1,2})\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\w*'
+                        r'\s+(\d{1,2})[:.](\d{2})\s*([A-Z]{2,4})?', re.I)
+EV_TIME_RE = re.compile(r'(?<!\d)(\d{1,2})[:.h](\d{2})(?!\d)')
+TZ_OFFSET = {'CET': 1, 'CEST': 2, 'GMT': 0, 'UTC': 0, 'WET': 0, 'BST': 1, 'WEST': 1, 'EET': 2, 'EEST': 3,
+             'ET': -5, 'EST': -5, 'EDT': -4, 'CT': -6, 'CST': -6, 'CDT': -5, 'PT': -8, 'PST': -8, 'PDT': -7}
+MONTHS_EN = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
+
+
+def event_info(name):
+    """Haalt starttijd (timestamp), titel en kanaal uit PPV-namen zoals
+    'LIVE | PREMIER LEAGUE ARSENAL - MAN CITY | Sun 29 Nov 16:25 CET (NL) | 8K | NL: VIAPLAY PPV 15'."""
+    parts = [x.strip() for x in (name or '').split('|') if x.strip()]
+    m = EV_DATE_RE.search(name or '')
+    ts = None
+    now = datetime.datetime.now()
+    if m:
+        day, mon, hh, mm, tz = int(m.group(1)), MONTHS_EN.index(m.group(2).lower()[:3]) + 1, int(m.group(3)), int(m.group(4)), (m.group(5) or '').upper()
+        year = now.year + (1 if mon == 1 and now.month == 12 else 0) - (1 if mon == 12 and now.month == 1 else 0)
+        try:
+            dt = datetime.datetime(year, mon, day, hh, mm)
+        except ValueError:
+            return None
+        if tz in TZ_OFFSET:
+            utc = dt - datetime.timedelta(hours=TZ_OFFSET[tz])
+            ts = (utc - datetime.datetime(1970, 1, 1)).total_seconds()
+        else:
+            ts = time.mktime(dt.timetuple())
+    else:
+        t = EV_TIME_RE.search(clean_name(name))
+        if t and int(t.group(1)) < 24:
+            ts = time.mktime(now.replace(hour=int(t.group(1)), minute=int(t.group(2)), second=0).timetuple())
+    if ts is None:
+        return None
+    rest = []
+    for part in parts:
+        if part.upper() in ('LIVE', 'LIVE NOW') or re.search(r'^\d+K\b|exclusive|^(F|U)?HD$', part, re.I):
+            continue
+        part = EV_DATE_RE.sub('', part)
+        part = re.sub(r'\s*\(\d{4}-\d{2}-\d{2}[^)]*\)?\s*$', '', part)
+        part = re.sub(r'\s*\((NL|UK|US|DE|BE|EN)\)\s*$', '', part, flags=re.I).replace(' _ ', ' - ').strip(' -')
+        if part:
+            rest.append(part)
+    chan_like = [x for x in rest if re.search(r'ppv|\(\w+\+?\s*\d+\)|^[a-z]{2,3}\s*[:(]|\b\d{1,3}$', x, re.I)]
+    chan = chan_like[-1] if chan_like else (rest[-1] if len(rest) > 1 else '')
+    titles = [x for x in rest if x != chan]
+    title = max(titles, key=len) if titles else clean_name(name)
+    return ts, pretty_title(title), pretty_title(chan)
+
+
 def sport_now():
     cats = [c for c in my_categories('live') if SPORT_CAT_RE.search(c['name'])]
     chans = [s for s in streams_in_many('live', cats) if not NO_EVENT_RE.search(s.get('name') or '')]
@@ -938,17 +997,32 @@ def sport_now():
         if s.get('stream_id') in seen:
             continue
         seen.add(s.get('stream_id'))
-        body = clean_name(s.get('name'))
-        if EVENT_CAT_RE.search(s.get('_cat', '')):
-            if EVENT_NAME_RE.search(body):
+        if EVENT_CAT_RE.search(s.get('_cat', '')) or EV_DATE_RE.search(s.get('name') or ''):
+            ev = event_info(s.get('name'))
+            if ev and time.time() - 3 * 3600 <= ev[0] <= time.time() + 18 * 3600:
+                s['_ev'] = ev
                 events.append(s)
         else:
             regular.append(s)
+    events.sort(key=lambda s: s['_ev'][0])
+    uniq, keys = [], set()
+    for s in events:
+        k = (s['_ev'][1].lower(), s['_ev'][2].lower())
+        if k not in keys:
+            keys.add(k)
+            uniq.append(s)
+    events = uniq
     if events:
-        add('[B][COLOR %s]Evenementen nu en vandaag (%d)[/COLOR][/B]' % (ACCENT, len(events)), build_url(action='noop'),
+        add('[B][COLOR %s]Evenementen nu en straks (%d)[/COLOR][/B]' % (ACCENT, len(events)), build_url(action='noop'),
             folder=False, playable=False)
         for s in events:
+            ts, title, chan = s['_ev']
+            live = ts <= time.time()
+            label = '%s  %s%s  [COLOR %s]%s[/COLOR]' % (
+                hm(ts), '[COLOR FFFF5A5A]LIVE[/COLOR] ' if live else '', title, DIM, chan)
             url, li = channel_item(s)
+            li.setLabel(label)
+            set_info(li, {'title': title, 'plot': '%s\n%s %s' % (title, nl_day(ts), hm(ts)) + ('\n' + chan if chan else '')})
             xbmcplugin.addDirectoryItem(HANDLE, url, li, isFolder=False)
     if regular:
         add('[B][COLOR %s]Sportzenders[/COLOR][/B]' % ACCENT, build_url(action='noop'), folder=False, playable=False)
@@ -1323,10 +1397,21 @@ def pvr_setup():
                                   'Xstraem zet de zenders van jouw landen (%s) in de Kodi TV-gids, met programmagids '
                                   'en terugkijken.\n\nDit duurt 1 tot 3 minuten. Doorgaan?' % ', '.join(COUNTRIES)):
         return
+    cats = [c for c in my_categories('live') if not c['adult']]
+    skip = re.compile(r'ppv|event|radio|replay|vod|24/7|4k|8k|uhd|raw|backup|test|series|vip|movies|cinema|music|'
+                      r'religio|biblical|adult|pluto|samsung|plex|local|regional', re.I)
+    main = re.compile(r'algemeen|allgemein|general|entertainment|news|nieuws|nachrichten|doc|kids|kinder|sport', re.I)
+    labels = ['%s - %s' % (country_label(c['country']), clean_name(c['name'])) for c in cats]
+    first = COUNTRIES[0] if COUNTRIES else ''
+    pre = [i for i, c in enumerate(cats) if not skip.search(norm(c['name']))
+           and (c['country'] == first or main.search(norm(c['name'])))]
+    chosen = xbmcgui.Dialog().multiselect('Welke categorieen in de TV-gids? (minder = sneller)', labels, preselect=pre)
+    if not chosen:
+        return
+    cats = [cats[i] for i in chosen]
     prog = xbmcgui.DialogProgress()
     prog.create('TV-gids koppelen', 'Zenders ophalen...')
-    cats = [c for c in my_categories('live') if not c['adult']]
-    chans = streams_in_many('live', cats)
+    chans = [s for s in streams_in_many('live', cats) if not NO_EVENT_RE.search(s.get('name') or '')]
     seen, lines, epg_ids = set(), ['#EXTM3U'], set()
     for s in chans:
         sid = s.get('stream_id')

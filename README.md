@@ -7,7 +7,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Kodi-20%20%7C%2021-17B2E7?style=for-the-badge&logo=kodi&logoColor=white">
-  <img src="https://img.shields.io/badge/versie-3.2.0-6FA8FF?style=for-the-badge">
+  <img src="https://img.shields.io/badge/versie-3.2.1-6FA8FF?style=for-the-badge">
   <img src="https://img.shields.io/badge/licentie-MIT-green?style=for-the-badge">
   <img src="https://img.shields.io/badge/taal-Nederlands-orange?style=for-the-badge">
 </p>
@@ -107,7 +107,7 @@ Werkt op **Windows, Android / Android TV, Fire TV, Nvidia Shield, Linux, macOS e
 Klaar. Nieuwe versies komen voortaan automatisch binnen.
 
 ### Methode 2: los zip-bestand
-Download [`plugin.video.xstraem-3.2.0.zip`](https://holtenbronxnl.github.io/xstraem/kodi/plugin.video.xstraem/plugin.video.xstraem-3.2.0.zip) (of pak hem van de [Releases](https://github.com/HoltenbronxNL/xstraem/releases)-pagina), zet het op je apparaat en kies in Kodi **Add-ons â†’ Installeren vanuit zip-bestand**.
+Download [`plugin.video.xstraem-3.2.1.zip`](https://holtenbronxnl.github.io/xstraem/kodi/plugin.video.xstraem/plugin.video.xstraem-3.2.1.zip) (of pak hem van de [Releases](https://github.com/HoltenbronxNL/xstraem/releases)-pagina), zet het op je apparaat en kies in Kodi **Add-ons â†’ Installeren vanuit zip-bestand**.
 *Let op: met deze methode krijg je geen automatische updates.*
 
 ---
@@ -166,7 +166,7 @@ Xstraem
 ## Kodi TV-gids koppelen
 
 1. Xstraem â†’ **Extra's** â†’ **Kodi TV-gids koppelen**.
-2. Bevestig. Xstraem:
+2. Kies welke categorieën in de gids komen (de gewone zenders staan al aangevinkt; PPV, radio en dubbele 4K-versies niet) en bevestig. Xstraem:
    - maakt een zenderlijst van jouw landen (zonder volwassen content),
    - downloadt de programmagids en houdt alleen jouw zenders over,
    - stelt **PVR IPTV Simple Client** automatisch in (en installeert hem als dat nodig is), met terugkijken.
