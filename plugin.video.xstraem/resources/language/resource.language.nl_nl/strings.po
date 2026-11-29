@@ -41,6 +41,10 @@ msgctxt "#32014"
 msgid "Play live streams as .ts"
 msgstr "Live zenders afspelen als .ts"
 
+msgctxt "#32015"
+msgid "Pause and rewind live TV (timeshift)"
+msgstr "Live TV pauzeren en terugspoelen (timeshift)"
+
 msgctxt "#32020"
 msgid "Advanced"
 msgstr "Geavanceerd"
@@ -72,3 +76,7 @@ msgstr "Bijvoorbeeld NL,BE,DE,UK,EN,US"
 msgctxt "#32114"
 msgid "Can be more stable and allows pausing live TV"
 msgstr "Kan stabieler zijn en maakt pauzeren van live TV mogelijk"
+
+msgctxt "#32115"
+msgid "Uses InputStream FFmpeg Direct when installed"
+msgstr "Gebruikt InputStream FFmpeg Direct (indien geinstalleerd)"

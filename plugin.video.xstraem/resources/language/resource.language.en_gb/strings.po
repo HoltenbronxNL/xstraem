@@ -41,6 +41,10 @@ msgctxt "#32014"
 msgid "Play live streams as .ts"
 msgstr ""
 
+msgctxt "#32015"
+msgid "Pause and rewind live TV (timeshift)"
+msgstr ""
+
 msgctxt "#32020"
 msgid "Advanced"
 msgstr ""
@@ -71,4 +75,8 @@ msgstr ""
 
 msgctxt "#32114"
 msgid "Can be more stable and allows pausing live TV"
+msgstr ""
+
+msgctxt "#32115"
+msgid "Uses InputStream FFmpeg Direct when installed"
 msgstr ""

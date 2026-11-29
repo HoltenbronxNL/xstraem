@@ -63,6 +63,7 @@ PAGE_SIZE = max(10, setting_int('page_size', 40))
 CACHE_TTL = max(1, setting_int('cache_hours', 12)) * 3600
 EPG_IN_LIST = setting_bool('epg_in_list', True)
 LIVE_TS = setting_bool('live_ts', False)
+TIMESHIFT = setting_bool('timeshift', True)
 HIDE_ADULT = setting_bool('hide_adult', True)
 ADULT_PIN = setting('adult_pin').strip()
 TMDB_KEY = setting('tmdb_key').strip() or 'f090bb54758cabf231fb605d3e3e0468'
@@ -85,6 +86,10 @@ COUNTRY_NAMES = {
 }
 CAT_RE = re.compile(r'^\s*\|?\s*([A-Za-z]{2,3})\s*\|')
 ADULT_RE = re.compile(r'xxx|adult|18\+|porn|\bsex', re.I)
+SPORT_CAT_RE = re.compile(r'sport|ppv|dazn|espn|viaplay|event|voetbal|football|soccer|f1|ufc|boxing|nba|nfl', re.I)
+EVENT_CAT_RE = re.compile(r'ppv|event', re.I)
+NO_EVENT_RE = re.compile(r'no event|geen event|ended|\bend\b|offline|not live|no stream|coming soon|no live|standby', re.I)
+EVENT_NAME_RE = re.compile(r'\d{1,2}[:.h]\d{2}|\bvs\.?\b|\sv\s|\s-\s\S', re.I)
 PREFIX_RE = re.compile(r'^(\s*\|?\s*[A-Za-z]{2,3}\s*(\||\s-\s|:)\s*)+')
 HEADER_RE = re.compile(r'^\s*[#=*\-_~]{2,}.*[#=*\-_~]{2,}\s*$')
 KEEP_UPPER = {'II', 'III', 'IV', 'VI', 'VII', 'VIII', 'IX', 'XL', 'UK', 'US', 'USA', 'NL', 'HD', 'UHD', 'FHD',
@@ -381,8 +386,8 @@ def history_add(entry):
     _save('history.json', hist[:40])
 
 
-def play_url(kind, iid, ext=''):
-    return build_url(action='play', kind=kind, id=iid, ext=ext or None)
+def play_url(kind, iid, ext='', **extra):
+    return build_url(action='play', kind=kind, id=iid, ext=ext or None, **extra)
 
 
 # ---------------------------------------------------------------------------
@@ -433,7 +438,7 @@ def streams_in_many(kind, cats):
             it['_cat'] = names[hit]
             out.append(it)
         return out
-    return cached(key, CACHE_TTL, build)
+    return [s for s in cached(key, CACHE_TTL, build) if not HEADER_RE.match(s.get('name') or '')]
 
 
 def menu_countries(kind):
@@ -462,6 +467,8 @@ def menu_all_countries(kind):
 
 def menu_categories(kind, country):
     code = '' if country == '-' else country
+    label_all = {'live': 'Alle zenders', 'vod': 'Alle films (nieuwste eerst)', 'series': 'Alle series'}[kind]
+    add('[B]%s[/B]' % label_all, build_url(action='all_in_country', kind=kind, country=country), icon='DefaultFolder.png')
     for c in categories(kind):
         if c['country'] != code:
             continue
@@ -483,8 +490,8 @@ def adult_gate(p):
 # ---------------------------------------------------------------------------
 # Live TV + EPG
 # ---------------------------------------------------------------------------
-def live_stream_url(sid):
-    return '%s/live/%s/%s/%s.%s' % (SERVER, USER, PASS, sid, 'ts' if LIVE_TS else 'm3u8')
+def live_stream_url(sid, force_ts=False):
+    return '%s/live/%s/%s/%s.%s' % (SERVER, USER, PASS, sid, 'ts' if (LIVE_TS or force_ts) else 'm3u8')
 
 
 def short_epg(sid, limit=2):
@@ -539,10 +546,14 @@ def channel_item(s, cat_name=''):
 
 
 def list_live(cat):
-    items = [s for s in streams_in('live', cat) if not (HIDE_ADULT and is_adult('', s))]
-    if EPG_IN_LIST and items:
-        epgs = pmap(lambda s: short_epg(s.get('stream_id')), items[:150], workers=6)
-        for s, e in zip(items, epgs):
+    render_live([s for s in streams_in('live', cat) if not (HIDE_ADULT and is_adult('', s))])
+
+
+def render_live(items, with_epg=True):
+    real = [s for s in items if not HEADER_RE.match(s.get('name') or '')]
+    if EPG_IN_LIST and with_epg and real:
+        epgs = pmap(lambda s: short_epg(s.get('stream_id')), real[:150], workers=6)
+        for s, e in zip(real, epgs):
             s['_epg'] = e or []
     for s in items:
         if HEADER_RE.match(s.get('name') or ''):
@@ -718,7 +729,7 @@ def surprise():
             li.setArt({'poster': poster, 'thumb': poster})
             xbmc.Player().play(url, li)
             return
-        if choice == 0:
+        if choice in (0, -1):
             return
 
 
@@ -770,15 +781,72 @@ def series_item(s):
 
 
 def list_series(cat, page):
-    items = streams_in('series', cat)
+    render_series(streams_in('series', cat), page, 'list', kind='series', cat=cat)
+
+
+def render_series(items, page, action, **extra):
     chunk = items[page * PAGE_SIZE:(page + 1) * PAGE_SIZE]
     for s in chunk:
         url, li = series_item(s)
         xbmcplugin.addDirectoryItem(HANDLE, url, li, isFolder=True)
     if (page + 1) * PAGE_SIZE < len(items):
         add('[COLOR %s]Volgende pagina (%d / %d) >>[/COLOR]' % (ACCENT, page + 2, int(math.ceil(len(items) / float(PAGE_SIZE)))),
-            build_url(action='list', kind='series', cat=cat, page=page + 1))
+            build_url(action=action, page=page + 1, **extra))
     end('tvshows', MOVIE_SORTS)
+
+
+def all_in_country(kind, country, page):
+    code = '' if country == '-' else country
+    cats = [c for c in categories(kind) if c['country'] == code]
+    items = streams_in_many(kind, cats)
+    seen, uniq = set(), []
+    for s in items:
+        iid = s.get('stream_id') or s.get('series_id')
+        if iid not in seen:
+            seen.add(iid)
+            uniq.append(s)
+    if kind == 'live':
+        render_live(uniq)
+    elif kind == 'vod':
+        uniq.sort(key=lambda x: int(x.get('added') or 0), reverse=True)
+        render_movies(uniq, page, 'all_in_country', kind=kind, country=country)
+    else:
+        uniq.sort(key=lambda x: str(x.get('last_modified') or ''), reverse=True)
+        render_series(uniq, page, 'all_in_country', kind=kind, country=country)
+
+
+def sport_now():
+    cats = [c for c in my_categories('live') if SPORT_CAT_RE.search(c['name'])]
+    chans = [s for s in streams_in_many('live', cats) if not NO_EVENT_RE.search(s.get('name') or '')]
+    events, regular, seen = [], [], set()
+    for s in chans:
+        if s.get('stream_id') in seen:
+            continue
+        seen.add(s.get('stream_id'))
+        body = clean_name(s.get('name'))
+        if EVENT_CAT_RE.search(s.get('_cat', '')):
+            if EVENT_NAME_RE.search(body):
+                events.append(s)
+        else:
+            regular.append(s)
+    if events:
+        add('[B][COLOR %s]Evenementen nu en vandaag (%d)[/COLOR][/B]' % (ACCENT, len(events)), build_url(action='noop'),
+            folder=False, playable=False)
+        for s in events:
+            url, li = channel_item(s)
+            xbmcplugin.addDirectoryItem(HANDLE, url, li, isFolder=False)
+    if regular:
+        add('[B][COLOR %s]Sportzenders[/COLOR][/B]' % ACCENT, build_url(action='noop'), folder=False, playable=False)
+        regular = regular[:80]
+        if EPG_IN_LIST:
+            for s, e in zip(regular, pmap(lambda s: short_epg(s.get('stream_id')), regular, workers=6)):
+                s['_epg'] = e or []
+        for s in regular:
+            url, li = channel_item(s)
+            xbmcplugin.addDirectoryItem(HANDLE, url, li, isFolder=False)
+    if not events and not regular:
+        note('Geen sportzenders gevonden in jouw landen')
+    end('videos', cache=False)
 
 
 def series_info(sid):
@@ -834,17 +902,56 @@ def list_episodes(sid, season):
         li = make_item('%sx%02d  %s' % (season, int(num) if str(num).isdigit() else 0, title),
                        {'thumb': thumb, 'icon': thumb, 'fanart': fanart}, d, playable=True,
                        menu=[('Volledige info', 'Action(Info)')])
-        xbmcplugin.addDirectoryItem(HANDLE, play_url('series', e.get('id'), ext), li, isFolder=False)
+        xbmcplugin.addDirectoryItem(HANDLE, play_url('series', e.get('id'), ext, series=sid, s=season, e=num),
+                                    li, isFolder=False)
     end('episodes', [xbmcplugin.SORT_METHOD_EPISODE, xbmcplugin.SORT_METHOD_LABEL])
 
 
 # ---------------------------------------------------------------------------
 # Afspelen
 # ---------------------------------------------------------------------------
+def episodes_by_season(data):
+    eps = data.get('episodes') or {}
+    if isinstance(eps, list):
+        grouped = {}
+        for e in eps:
+            grouped.setdefault(str(e.get('season') or 1), []).append(e)
+        eps = grouped
+    out = {}
+    for k, lst in eps.items():
+        out[str(k)] = sorted(lst, key=lambda e: int(e.get('episode_num') or 0) if str(e.get('episode_num') or 0).isdigit() else 0)
+    return out
+
+
+def next_episode(series_id, season, epnum):
+    try:
+        seasons = episodes_by_season(series_info(series_id))
+    except Exception:
+        return None
+    keys = sorted(seasons.keys(), key=lambda k: int(k) if k.isdigit() else 0)
+    if str(season) not in seasons:
+        return None
+    lst = seasons[str(season)]
+    for i, e in enumerate(lst):
+        if str(e.get('episode_num')) == str(epnum):
+            if i + 1 < len(lst):
+                return str(season), lst[i + 1]
+            idx = keys.index(str(season))
+            if idx + 1 < len(keys) and seasons[keys[idx + 1]]:
+                return keys[idx + 1], seasons[keys[idx + 1]][0]
+            return None
+    return None
+
+
+def ffmpegdirect_ok():
+    return xbmc.getCondVisibility('System.AddonIsEnabled(inputstream.ffmpegdirect)')
+
+
 def do_play(p):
     kind, iid, ext = p.get('kind'), p.get('id'), p.get('ext') or ''
+    use_ts_shift = kind == 'live' and TIMESHIFT and ffmpegdirect_ok()
     if kind == 'live':
-        url = live_stream_url(iid)
+        url = live_stream_url(iid, force_ts=use_ts_shift)
     elif kind == 'vod':
         url = '%s/movie/%s/%s/%s.%s' % (SERVER, USER, PASS, iid, ext or 'mp4')
     else:
@@ -853,11 +960,22 @@ def do_play(p):
     name = re.sub(r'\[/?(COLOR|B|I)[^\]]*\]', '', name).strip()
     icon = (xbmc.getInfoLabel('ListItem.Art(poster)') or xbmc.getInfoLabel('ListItem.Art(thumb)')
             or xbmc.getInfoLabel('ListItem.Icon'))
-    if name:
+    if name and kind == 'series' and p.get('series'):
+        show = xbmc.getInfoLabel('ListItem.TVShowTitle')
+        history_add({'key': fav_key('episode', iid), 'kind': 'episode', 'id': iid, 'ext': ext,
+                     'name': '%s %sx%02d' % (show, p.get('s'), int(p.get('e') or 0)) if show else name,
+                     'icon': icon, 'series': p.get('series'), 's': p.get('s'), 'e': p.get('e'), 'show': show,
+                     'ts': int(time.time())})
+    elif name:
         history_add({'key': fav_key(kind, iid), 'kind': kind, 'id': iid, 'ext': ext, 'name': name,
                      'icon': icon, 'ts': int(time.time())})
     li = xbmcgui.ListItem(name, path=url, offscreen=True)
     li.setContentLookup(False)
+    if use_ts_shift:
+        li.setProperty('inputstream', 'inputstream.ffmpegdirect')
+        li.setProperty('inputstream.ffmpegdirect.is_realtime_stream', 'true')
+        li.setProperty('inputstream.ffmpegdirect.stream_mode', 'timeshift')
+        li.setProperty('inputstream.ffmpegdirect.open_mode', 'ffmpeg')
     if url.endswith('.m3u8'):
         li.setMimeType('application/vnd.apple.mpegurl')
     elif url.endswith('.ts'):
@@ -886,8 +1004,14 @@ def play_trailer(url):
 # ---------------------------------------------------------------------------
 def saved_item(f, menu_extra=None):
     kind, iid, name, icon = f.get('kind'), f.get('id'), f.get('name') or '?', f.get('icon') or ''
-    tag = {'live': 'Live', 'vod': 'Film', 'series': 'Serie'}.get(kind, '')
+    tag = {'live': 'Live', 'vod': 'Film', 'series': 'Serie', 'episode': 'Afl.'}.get(kind, '')
     label = '[COLOR %s]%s[/COLOR]  %s' % (DIM, tag, name)
+    if kind == 'episode':
+        menu = (menu_extra or []) + [('Naar de serie', 'Container.Update(%s)' % build_url(action='seasons', id=f.get('series')))]
+        add(label, play_url('series', iid, f.get('ext', ''), series=f.get('series'), s=f.get('s'), e=f.get('e')),
+            folder=False, art={'thumb': icon, 'icon': icon}, info={'title': name, 'tvshowtitle': f.get('show') or ''},
+            menu=menu)
+        return
     menu = (menu_extra or []) + fav_menu(kind, iid, name, icon, f.get('ext', ''))
     if kind == 'series':
         add(label, build_url(action='seasons', id=iid), art={'thumb': icon, 'poster': icon, 'icon': icon}, menu=menu)
@@ -918,10 +1042,31 @@ def list_history():
     end('videos', cache=False)
 
 
-def do_search(scope):
-    q = xbmcgui.Dialog().input('Zoeken naar zender, film of serie')
+def search_menu():
+    add('[B]Nieuwe zoekopdracht...[/B]', build_url(action='search', scope='mine'), icon='DefaultAddonsSearch.png')
+    add('Zoeken in ALLE landen (langzamer)...', build_url(action='search', scope='all'), icon='DefaultAddonsSearch.png')
+    hist = _load('searches.json', [])
+    for q in hist:
+        add('[COLOR %s]Opnieuw:[/COLOR] %s' % (DIM, q), build_url(action='search', scope='mine', q=q),
+            icon='DefaultAddonsSearch.png',
+            menu=[('Verwijder zoekopdracht', 'RunPlugin(%s)' % build_url(action='search_del', q=q))])
+    if hist:
+        add('[COLOR %s]Zoekgeschiedenis wissen[/COLOR]' % DIM, build_url(action='search_del', q='*'), folder=False,
+            playable=False)
+    end(cache=False)
+
+
+def search_del(q):
+    hist = [] if q == '*' else [x for x in _load('searches.json', []) if x != q]
+    _save('searches.json', hist)
+    xbmc.executebuiltin('Container.Refresh')
+
+
+def do_search(scope, q=None):
+    q = q or xbmcgui.Dialog().input('Zoeken naar zender, film of serie')
     if not q:
         return end()
+    _save('searches.json', ([q] + [x for x in _load('searches.json', []) if x.lower() != q.lower()])[:15])
     ql = q.lower()
     progress = xbmcgui.DialogProgress()
     progress.create('Xstraem', 'Zoeken naar "%s"...' % q)
@@ -1034,7 +1179,7 @@ def pvr_setup():
     seen, lines, epg_ids = set(), ['#EXTM3U'], set()
     for s in chans:
         sid = s.get('stream_id')
-        if sid in seen:
+        if sid in seen or HEADER_RE.match(s.get('name') or ''):
             continue
         seen.add(sid)
         name = (s.get('name') or '').replace('"', "'").replace(',', ' ')
@@ -1117,17 +1262,37 @@ def main_menu():
     hist = _load('history.json', [])
     if hist:
         h = hist[0]
-        add('[COLOR %s]Verder kijken:[/COLOR] %s' % (ACCENT, h.get('name')),
-            play_url(h['kind'], h['id'], h.get('ext', '')) if h['kind'] != 'series' else build_url(action='seasons', id=h['id']),
-            folder=h['kind'] == 'series', art={'thumb': h.get('icon'), 'icon': h.get('icon')}, info={'title': h.get('name')})
+        if h.get('kind') == 'episode':
+            nxt = next_episode(h.get('series'), h.get('s'), h.get('e'))
+            if nxt:
+                season, ep = nxt
+                num = ep.get('episode_num') or 0
+                title = re.sub(r'^.*?S\d+\s*E\d+\s*-?\s*', '', ep.get('title') or '') or 'Aflevering %s' % num
+                thumb = (ep.get('info') or {}).get('movie_image') or h.get('icon')
+                add('[COLOR %s]Volgende aflevering:[/COLOR] %s %sx%02d  %s' % (
+                    ACCENT, h.get('show') or '', season, int(num) if str(num).isdigit() else 0, title),
+                    play_url('series', ep.get('id'), ep.get('container_extension') or 'mkv', series=h.get('series'),
+                             s=season, e=num),
+                    folder=False, art={'thumb': thumb, 'icon': thumb},
+                    info={'title': title, 'tvshowtitle': h.get('show') or '', 'plot': (ep.get('info') or {}).get('plot') or ''})
+        if h.get('kind') == 'episode':
+            url = play_url('series', h['id'], h.get('ext', ''), series=h.get('series'), s=h.get('s'), e=h.get('e'))
+            folder = False
+        elif h.get('kind') == 'series':
+            url, folder = build_url(action='seasons', id=h['id']), True
+        else:
+            url, folder = play_url(h['kind'], h['id'], h.get('ext', '')), False
+        add('[COLOR %s]Verder kijken:[/COLOR] %s' % (ACCENT, h.get('name')), url, folder=folder,
+            art={'thumb': h.get('icon'), 'icon': h.get('icon')}, info={'title': h.get('name')})
     items = [
         ('[B]Live TV[/B]', build_url(action='countries', kind='live'), 'DefaultAddonPVRClient.png'),
         ('[B]Films[/B]', build_url(action='movies_home'), 'DefaultMovies.png'),
         ('[B]Series[/B]', build_url(action='countries', kind='series'), 'DefaultTVShows.png'),
+        ('Live sport nu', build_url(action='sport_now'), 'DefaultAddonPVRClient.png'),
         ('Terugkijken (catch-up)', build_url(action='catchup'), 'DefaultYear.png'),
         ('Favorieten', build_url(action='favorites'), 'DefaultFavourites.png'),
         ('Laatst bekeken', build_url(action='history'), 'DefaultRecentlyAddedEpisodes.png'),
-        ('Zoeken', build_url(action='search', scope='mine'), 'DefaultAddonsSearch.png'),
+        ('Zoeken', build_url(action='search_menu'), 'DefaultAddonsSearch.png'),
         ('Verras me!', build_url(action='surprise'), 'DefaultAddonGame.png'),
         ('Extra\'s', build_url(action='tools'), 'DefaultAddonProgram.png'),
     ]
@@ -1148,7 +1313,6 @@ def tools_menu():
     add('Kodi TV-gids koppelen (PVR + EPG + terugkijken)', build_url(action='pvr_setup'), folder=False,
         playable=False, icon='DefaultAddonPVRClient.png')
     add('Account en abonnement', build_url(action='account'), folder=False, playable=False, icon='DefaultUser.png')
-    add('Zoeken in ALLE landen (langzamer)', build_url(action='search', scope='all'), icon='DefaultAddonsSearch.png')
     add('Cache vernieuwen', build_url(action='clear_cache'), folder=False, playable=False, icon='DefaultAddonService.png')
     add('Instellingen', build_url(action='settings'), folder=False, playable=False, icon='DefaultAddonProgram.png')
     end()
@@ -1231,7 +1395,15 @@ def router():
             _save('history.json', [])
             xbmc.executebuiltin('Container.Refresh')
         elif a == 'search':
-            do_search(p.get('scope', 'mine'))
+            do_search(p.get('scope', 'mine'), p.get('q'))
+        elif a == 'search_menu':
+            search_menu()
+        elif a == 'search_del':
+            search_del(p.get('q', ''))
+        elif a == 'all_in_country':
+            all_in_country(kind, p.get('country', ''), page)
+        elif a == 'sport_now':
+            sport_now()
         elif a == 'surprise':
             surprise()
         elif a == 'tools':
