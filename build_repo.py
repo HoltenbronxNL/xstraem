@@ -15,7 +15,7 @@ SKIP_DIRS = {'__pycache__', '.git'}
 
 
 def version_of(addon_dir):
-    with open(os.path.join(addon_dir, 'addon.xml'), encoding='utf-8') as f:
+    with open(os.path.join(addon_dir, 'addon.xml'), encoding='utf-8-sig') as f:
         txt = f.read()
     return re.search(r'<addon[^>]*\sversion="([^"]+)"', txt).group(1), txt
 
@@ -71,7 +71,11 @@ def main():
         with open(os.path.join(OUT, aid, 'index.html'), 'w', encoding='utf-8') as f:
             f.write('<html><body><a href="%s">%s</a></body></html>\n' % (rel.split('/')[-1], rel.split('/')[-1]))
     open(os.path.join(ROOT, '.nojekyll'), 'w').close()
-    print('klaar: kodi/addons.xml + md5 + index.html')
+    import xml.etree.ElementTree as ET
+    ET.parse(os.path.join(OUT, 'addons.xml'))
+    for aid in ADDONS:
+        ET.parse(os.path.join(ROOT, aid, 'addon.xml'))
+    print('klaar en gevalideerd: kodi/addons.xml + md5 + index.html')
 
 
 if __name__ == '__main__':

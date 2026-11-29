@@ -1,4 +1,4 @@
-﻿<p align="center">
+<p align="center">
   <img src="plugin.video.xstraem/icon.jpg" width="160" alt="Xstraem">
 </p>
 
