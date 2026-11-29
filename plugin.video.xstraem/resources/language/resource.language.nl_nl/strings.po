@@ -69,6 +69,10 @@ msgctxt "#32016"
 msgid "Automatically play next episode"
 msgstr "Automatisch volgende aflevering"
 
+msgctxt "#32017"
+msgid "Update Kodi library daily"
+msgstr "Kodi-bibliotheek dagelijks bijwerken"
+
 msgctxt "#32020"
 msgid "Advanced"
 msgstr "Geavanceerd"
@@ -92,6 +96,10 @@ msgstr "Eigen TMDb API-sleutel (optioneel)"
 msgctxt "#32025"
 msgid "Download folder"
 msgstr "Downloadmap"
+
+msgctxt "#32026"
+msgid "Library folder"
+msgstr "Bibliotheekmap"
 
 msgctxt "#32101"
 msgid "For example http://myprovider.com:8080"
@@ -117,6 +125,14 @@ msgctxt "#32116"
 msgid "Uses Up Next if installed, otherwise a 10 second countdown"
 msgstr "Gebruikt Up Next indien geinstalleerd, anders een aftelling van 10 seconden"
 
+msgctxt "#32117"
+msgid "New movies/series are added, removed ones disappear"
+msgstr "Nieuwe films/series komen erbij, verdwenen titels gaan eruit"
+
 msgctxt "#32125"
+msgid "Empty = add-on data folder"
+msgstr "Leeg = map van de add-on"
+
+msgctxt "#32126"
 msgid "Empty = add-on data folder"
 msgstr "Leeg = map van de add-on"

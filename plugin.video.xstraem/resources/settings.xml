@@ -112,6 +112,17 @@
           <constraints><writable>true</writable><allowempty>true</allowempty></constraints>
           <control type="button" format="path"><heading>32025</heading></control>
         </setting>
+        <setting id="library_path" type="path" label="32026" help="32126">
+          <level>0</level>
+          <default></default>
+          <constraints><writable>true</writable><allowempty>true</allowempty></constraints>
+          <control type="button" format="path"><heading>32026</heading></control>
+        </setting>
+        <setting id="library_auto" type="boolean" label="32017" help="32117">
+          <level>0</level>
+          <default>true</default>
+          <control type="toggle"/>
+        </setting>
         <setting id="tmdb_key" type="string" label="32024" help="">
           <level>0</level>
           <default></default>

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<addon id="plugin.video.xstraem" version="3.2.1" name="Xstraem" provider-name="HoltenbronxNL">
+<addon id="plugin.video.xstraem" version="3.3.0" name="Xstraem" provider-name="HoltenbronxNL">
   <requires>
     <import addon="xbmc.python" version="3.0.0"/>
   </requires>
@@ -18,7 +18,7 @@
     <website>https://holtenbronxnl.github.io/xstraem/</website>
     <disclaimer lang="nl_NL">Xstraem levert zelf geen zenders of content. Je hebt een eigen, legaal Xtream Codes-abonnement nodig.</disclaimer>
     <disclaimer lang="en_GB">Xstraem does not provide any channels or content. You need your own, legal Xtream Codes subscription.</disclaimer>
-    <news>v3.2.1: Live sport nu leest datum/tijd uit PPV-namen (alleen nu en straks, gesorteerd), TV-gids met categoriekeuze (veel sneller), nette namen zonder superscript-tekens. v3.2.0: meerdere profielen, M3U-afspeellijsten, automatisch volgende aflevering (Up Next of eigen aftelling), downloaden. v3.1.0: live TV pauzeren/terugspoelen, Volgende aflevering, Live sport nu, Alle zenders/films/series per land, zoekgeschiedenis, bugfixes (geschiedenis bij series, TV-gids). v3.0.1: duidelijke melding als de provider niet reageert. v3.0.0: Kodi TV-gids koppeling, Nu/Straks in zenderlijst, provider-categorieen per land, volledige film/serie-info, trailers, catch-up, verder kijken, nieuw/top films, Verras me, kinderslot, snelle cache.</news>
+    <news>v3.3.0: films en series in de Kodi-bibliotheek (Films/Series), dagelijks automatisch bijwerken v3.2.1: Live sport nu leest datum/tijd uit PPV-namen (alleen nu en straks, gesorteerd), TV-gids met categoriekeuze (veel sneller), nette namen zonder superscript-tekens. v3.2.0: meerdere profielen, M3U-afspeellijsten, automatisch volgende aflevering (Up Next of eigen aftelling), downloaden. v3.1.0: live TV pauzeren/terugspoelen, Volgende aflevering, Live sport nu, Alle zenders/films/series per land, zoekgeschiedenis, bugfixes (geschiedenis bij series, TV-gids). v3.0.1: duidelijke melding als de provider niet reageert. v3.0.0: Kodi TV-gids koppeling, Nu/Straks in zenderlijst, provider-categorieen per land, volledige film/serie-info, trailers, catch-up, verder kijken, nieuw/top films, Verras me, kinderslot, snelle cache.</news>
     <assets>
       <icon>icon.jpg</icon>
       <fanart>fanart.jpg</fanart>

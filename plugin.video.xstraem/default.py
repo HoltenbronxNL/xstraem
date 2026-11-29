@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Xstraem 3 - Xtream Codes IPTV add-on voor Kodi 20/21 (Python 3)."""
 
+import io
 import os
 import re
 import sys
@@ -98,6 +99,9 @@ M3U_URL = SOURCE.get('m3u_url', '')
 EPG_URL = SOURCE.get('epg_url', '')
 AUTONEXT = setting_bool('autonext', True)
 DOWNLOAD_PATH = setting('download_path').strip() or os.path.join(PROFILE, 'downloads')
+LIB_ROOT = setting('library_path').strip() or os.path.join(PROFILE, 'library')
+LIB_MOVIES = os.path.join(LIB_ROOT, 'Films')
+LIB_SHOWS = os.path.join(LIB_ROOT, 'Series')
 COUNTRIES = [c.strip().upper() for c in setting('countries', 'NL,BE,DE,UK,EN,US').split(',') if c.strip()]
 PAGE_SIZE = max(10, setting_int('page_size', 40))
 CACHE_TTL = max(1, setting_int('cache_hours', 12)) * 3600
@@ -135,7 +139,7 @@ HEADER_RE = re.compile(r'^\s*[#=*\-_~]{2,}.*[#=*\-_~]{2,}\s*$')
 KEEP_UPPER = {'II', 'III', 'IV', 'VI', 'VII', 'VIII', 'IX', 'XL', 'UK', 'US', 'USA', 'NL', 'HD', 'UHD', 'FHD',
               'SD', '4K', '8K', 'TV', 'NPO', 'RTL', 'SBS', 'CSI', 'FBI', 'NCIS', 'DC', 'NYPD', 'LA', 'BBC',
               'HBO', 'MTV', 'ESPN', 'CNN', 'NBA', 'NFL', 'UFC', 'WWE', 'F1', 'MCU', 'AI', 'ID', 'CIA', 'NOS',
-              'PPV', 'BTN', 'DE', 'BE', 'EN', 'NHL', 'MLB', 'MLS', 'UEFA', 'FIFA', 'KNVB', 'PSV', 'AZ', 'DAZN', 'TNT',
+              'PPV', 'BTN', 'NHL', 'MLB', 'MLS', 'UEFA', 'FIFA', 'KNVB', 'PSV', 'AZ', 'DAZN', 'TNT',
               'BT', 'ATP', 'WTA', 'PGA', 'NCAA', 'VS', 'GP', 'MOTOGP', 'WRC', 'IBU', 'ISU', 'AFC', 'FC', 'SC'}
 DAYS = ['maandag', 'dinsdag', 'woensdag', 'donderdag', 'vrijdag', 'zaterdag', 'zondag']
 MONTHS = ['januari', 'februari', 'maart', 'april', 'mei', 'juni', 'juli', 'augustus', 'september',
@@ -1552,6 +1556,7 @@ def tools_menu():
         playable=False, icon='DefaultAddonPVRClient.png')
     add('Profielen  [COLOR %s](actief: %s)[/COLOR]' % (DIM, SOURCE.get('name')), build_url(action='profiles'),
         icon='DefaultUser.png')
+    add('Kodi-bibliotheek (Films & Series)', build_url(action='library'), icon='DefaultVideoPlaylists.png')
     add('Downloads', build_url(action='downloads'), icon='DefaultFolder.png')
     if not xbmc.getCondVisibility('System.HasAddon(service.upnext)'):
         add('Up Next installeren (volgende aflevering met aftelling)', build_url(action='install_upnext'),
@@ -1662,6 +1667,353 @@ def download_delete(f):
     if xbmcgui.Dialog().yesno('Verwijderen', 'Dit bestand verwijderen?\n%s' % f):
         xbmcvfs.delete(f)
         xbmc.executebuiltin('Container.Refresh')
+
+
+# ---------------------------------------------------------------------------
+# Kodi-bibliotheek (Films & Series)
+# ---------------------------------------------------------------------------
+QUALITY_RE = re.compile(r'\b(4K|8K|UHD|FHD|HD|SD|HEVC|H265|X265|HDR|DV|NL|EN|DUBBED|SUBBED|MULTI|NLSUBS|NL SUBS|'
+                        r'VOSTFR|3D|REMUX|IMAX)\b', re.I)
+
+
+def lib_title(name):
+    """Schone titel + jaar voor een bibliotheekmap, zodat Kodi de juiste film/serie vindt."""
+    t = clean_name(name)
+    year = ''
+    m = re.search(r'[\(\[]\s*((?:19|20)\d{2})\s*[\)\]]', t) or re.search(r'\b((?:19|20)\d{2})\s*$', t)
+    if m:
+        year = m.group(1)
+        t = t[:m.start()] + t[m.end():]
+    t = QUALITY_RE.sub(' ', t)
+    t = re.sub(r'[\(\[]\s*[\)\]]', ' ', t)
+    t = re.sub(r'\s+', ' ', t).strip(' -_.:')
+    t = pretty_title(t) if t.upper() == t else t
+    t = safe_filename(t) or 'Onbekend'
+    if len(t) > 70:  # Windows-paden mogen niet te lang worden
+        t = t[:70].rsplit(' ', 1)[0].rstrip(' -,.:')
+    return t, year
+
+
+def _write_if_changed(fpath, text):
+    try:
+        with io.open(fpath, 'r', encoding='utf-8') as f:
+            if f.read() == text:
+                return False
+    except Exception:
+        pass
+    with io.open(fpath, 'w', encoding='utf-8') as f:
+        f.write(text)
+    return True
+
+
+def _lib_choice(kind):
+    data = _load('library.json', {})
+    return data.get('%s|%s' % (SOURCE.get('name'), kind))
+
+
+def _lib_save_choice(kind, ids):
+    data = _load('library.json', {})
+    data['%s|%s' % (SOURCE.get('name'), kind)] = ids
+    _save('library.json', data)
+
+
+def _video_db():
+    folder = xbmcvfs.translatePath('special://database/')
+    try:
+        dbs = [f for f in os.listdir(folder) if re.match(r'MyVideos\d+\.db$', f)]
+    except OSError:
+        return None
+    if not dbs:
+        return None
+    return os.path.join(folder, sorted(dbs, key=lambda f: int(re.findall(r'\d+', f)[0]))[-1])
+
+
+def lib_register(folder, content):
+    """Meldt een map aan in Kodi als Films/Series met de TMDb-scraper (zoals 'Inhoud instellen' in Kodi)."""
+    import sqlite3
+    p = folder.rstrip('/\\') + os.sep
+    lang = 'nl-NL' if (xbmc.getLanguage(xbmc.ISO_639_1) or '').lower().startswith('nl') else 'en-US'
+    scraper = 'metadata.themoviedb.org.python' if content == 'movies' else 'metadata.tvshows.themoviedb.org.python'
+    settings = '<settings version="2"><setting id="language">%s</setting></settings>' % lang
+    rec, folders = (2147483647, 1) if content == 'movies' else (0, 0)
+    db = _video_db()
+    if db:
+        con = sqlite3.connect(db, timeout=15)
+        try:
+            row = con.execute('SELECT idPath FROM path WHERE strPath=?', (p,)).fetchone()
+            if row:
+                con.execute('UPDATE path SET strContent=?, strScraper=?, scanRecursive=?, useFolderNames=?, '
+                            'strSettings=?, noUpdate=0, exclude=0 WHERE idPath=?',
+                            (content, scraper, rec, folders, settings, row[0]))
+            else:
+                con.execute('INSERT INTO path (strPath, strContent, strScraper, scanRecursive, useFolderNames, '
+                            'strSettings, noUpdate, exclude, allAudio, dateAdded) VALUES (?,?,?,?,?,?,0,0,0,?)',
+                            (p, content, scraper, rec, folders, settings,
+                             datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')))
+            con.commit()
+        finally:
+            con.close()
+    # ook als bron zichtbaar maken (Video's > Bestanden)
+    src_xml = xbmcvfs.translatePath('special://profile/sources.xml')
+    name = 'Xstraem %s' % ('Films' if content == 'movies' else 'Series')
+    try:
+        tree = ET.parse(src_xml) if os.path.exists(src_xml) else ET.ElementTree(ET.Element('sources'))
+        root = tree.getroot()
+        video = root.find('video')
+        if video is None:
+            video = ET.SubElement(root, 'video')
+            ET.SubElement(video, 'default', {'pathversion': '1'})
+        if not any((s.findtext('path') or '') == p for s in video.findall('source')):
+            s = ET.SubElement(video, 'source')
+            ET.SubElement(s, 'name').text = name
+            ET.SubElement(s, 'path', {'pathversion': '1'}).text = p
+            ET.SubElement(s, 'allowsharing').text = 'true'
+            tree.write(src_xml, encoding='utf-8', xml_declaration=False)
+    except Exception as e:
+        log('sources.xml: %s' % e)
+
+
+def _rpc(method, params=None):
+    try:
+        return json.loads(xbmc.executeJSONRPC(json.dumps({'jsonrpc': '2.0', 'id': 1, 'method': method,
+                                                          'params': params or {}}))).get('result') or {}
+    except Exception as e:
+        log('JSON-RPC %s: %s' % (method, e))
+        return {}
+
+
+def _norm_path(p):
+    return (p or '').replace('\\', '/').rstrip('/').lower()
+
+
+def lib_remove_under(prefixes):
+    """Verwijdert films/series uit de Kodi-bibliotheek waarvan het bestand onder een van de mappen valt."""
+    pre = [_norm_path(p) + '/' for p in prefixes if p]
+    if not pre:
+        return 0
+    hit = lambda f: any(_norm_path(f).startswith(x) or _norm_path(f) + '/' == x for x in pre)
+    n = 0
+    for m in _rpc('VideoLibrary.GetMovies', {'properties': ['file']}).get('movies', []):
+        if hit(m.get('file')):
+            _rpc('VideoLibrary.RemoveMovie', {'movieid': m['movieid']})
+            n += 1
+    for s in _rpc('VideoLibrary.GetTVShows', {'properties': ['file']}).get('tvshows', []):
+        if hit(s.get('file')):
+            _rpc('VideoLibrary.RemoveTVShow', {'tvshowid': s['tvshowid']})
+            n += 1
+    log('bibliotheek: %d items verwijderd' % n)
+    return n
+
+
+def library_menu():
+    data = _load('library.json', {})
+    last = _load('library_status.json', {})
+    for kind, label in (('vod', 'Films'), ('series', 'Series')):
+        st = last.get(kind) or {}
+        info = ('  [COLOR %s](%s titels, bijgewerkt %s)[/COLOR]' % (DIM, st.get('count'), st.get('when'))) if st else ''
+        add('%s in Kodi-bibliotheek zetten / kiezen%s' % (label, info), build_url(action='library_sync', kind=kind),
+            folder=False, playable=False, icon='DefaultMovies.png' if kind == 'vod' else 'DefaultTVShows.png')
+    add('Bibliotheek nu bijwerken (nieuwe titels erbij, verdwenen eruit)', build_url(action='library_update'),
+        folder=False, playable=False, icon='DefaultAddonService.png')
+    add('Bibliotheek weghalen uit Kodi', build_url(action='library_clear'), folder=False, playable=False,
+        icon='DefaultIconError.png')
+    note('Tip: films en series staan daarna in het Kodi-hoofdmenu onder Films en Series. Kodi haalt zelf posters, '
+         'beschrijvingen en cast op (dat kan bij veel titels even duren).')
+    end(cache=False)
+
+
+def library_sync(kind, auto=False):
+    cats = [c for c in my_categories(kind) if not c['adult']]
+    if not cats:
+        if not auto:
+            xbmcgui.Dialog().ok('Bibliotheek', 'Geen categorieen gevonden voor jouw landen.')
+        return
+    saved = _lib_choice(kind)
+    if auto:
+        if saved is None:
+            return
+        cats = [c for c in cats if c['id'] in saved]
+    else:
+        labels = ['%s - %s' % (country_label(c['country']), clean_name(c['name'])) for c in cats]
+        first = COUNTRIES[0] if COUNTRIES else ''
+        if saved is not None:
+            pre = [i for i, c in enumerate(cats) if c['id'] in saved]
+        else:
+            pre = [i for i, c in enumerate(cats) if c['country'] == first]
+        chosen = xbmcgui.Dialog().multiselect('%s voor de Kodi-bibliotheek' % ('Films' if kind == 'vod' else 'Series'),
+                                              labels, preselect=pre)
+        if chosen is None:
+            return
+        cats = [cats[i] for i in chosen]
+        _lib_save_choice(kind, [c['id'] for c in cats])
+    if kind == 'vod':
+        n, removed = _sync_movies(cats, auto)
+    else:
+        n, removed = _sync_series(cats, auto)
+    status = _load('library_status.json', {})
+    status[kind] = {'count': n, 'when': datetime.datetime.now().strftime('%d-%m %H:%M')}
+    _save('library_status.json', status)
+    folder = LIB_MOVIES if kind == 'vod' else LIB_SHOWS
+    lib_register(folder, 'movies' if kind == 'vod' else 'tvshows')
+    if removed:
+        lib_remove_under(removed)
+    xbmc.executebuiltin('UpdateLibrary(video,%s)' % (folder.rstrip('/\\') + os.sep))
+    if not auto:
+        notify('%d %s in de bibliotheek. Kodi werkt de bibliotheek nu bij...' % (n, 'films' if kind == 'vod' else 'series'), 6000)
+        xbmc.executebuiltin('Container.Refresh')
+
+
+def _progress(auto, title):
+    if auto:
+        bar = xbmcgui.DialogProgressBG()
+        bar.create('Xstraem', title)
+        return bar, lambda: False, lambda p, m: bar.update(p, 'Xstraem', m)
+    dlg = xbmcgui.DialogProgress()
+    dlg.create('Xstraem', title)
+    return dlg, dlg.iscanceled, lambda p, m: dlg.update(p, m)
+
+
+def _sync_movies(cats, auto):
+    os.makedirs(LIB_MOVIES, exist_ok=True)
+    items = streams_in_many('vod', cats) if cats else []
+    bar, cancelled, update = _progress(auto, 'Films voor de bibliotheek klaarzetten...')
+    keep, written = set(), 0
+    try:
+        for i, s in enumerate(items):
+            title, year = lib_title(s.get('name'))
+            folder_name = '%s (%s)' % (title, year) if year else title
+            if folder_name.lower() in keep:
+                continue
+            try:
+                d = os.path.join(LIB_MOVIES, folder_name)
+                os.makedirs(d, exist_ok=True)
+                url = BASE.rstrip('?') + '?' + urllib.parse.urlencode({k: v for k, v in (
+                    ('action', 'play'), ('kind', 'vod'), ('id', s.get('stream_id')),
+                    ('ext', s.get('container_extension') or 'mp4'), ('u', s.get('_url'))) if v})
+                written += _write_if_changed(os.path.join(d, folder_name + '.strm'), url)
+                tmdb = str(s.get('tmdb') or '').strip()
+                if tmdb.isdigit():
+                    _write_if_changed(os.path.join(d, folder_name + '.nfo'), 'https://www.themoviedb.org/movie/%s\n' % tmdb)
+                keep.add(folder_name.lower())
+            except Exception as e:
+                log('bibliotheek: film overgeslagen (%s): %s' % (folder_name, e))
+            if i % 200 == 0:
+                if cancelled():
+                    break
+                update(int(i * 100 / max(1, len(items))), '%d van %d films  (%s)' % (i, len(items), title))
+    finally:
+        bar.close()
+    removed = []
+    for name in os.listdir(LIB_MOVIES):
+        if name.lower() not in keep:
+            _rmtree(os.path.join(LIB_MOVIES, name))
+            removed.append(os.path.join(LIB_MOVIES, name))
+    log('bibliotheek films: %d (nieuw/gewijzigd %d, verwijderd %d)' % (len(keep), written, len(removed)))
+    return len(keep), removed
+
+
+def _rmtree(p):
+    import shutil
+    shutil.rmtree(p, ignore_errors=True)
+
+
+def _sync_series(cats, auto):
+    os.makedirs(LIB_SHOWS, exist_ok=True)
+    shows = streams_in_many('series', cats) if cats else []
+    uniq, seen = [], set()
+    for s in shows:
+        title, year = lib_title(s.get('name'))
+        key = '%s (%s)' % (title, year) if year else title
+        if key.lower() not in seen:
+            seen.add(key.lower())
+            uniq.append((key, s))
+    if not auto and len(uniq) > 1500 and not xbmcgui.Dialog().yesno(
+            'Bibliotheek', '%d series gekozen. Voor elke serie worden de afleveringen opgehaald; dat kan lang duren '
+                           '(je provider wordt rustig benaderd).\n\nDoorgaan?' % len(uniq)):
+        return 0, 0
+    bar, cancelled, update = _progress(auto, 'Series en afleveringen klaarzetten...')
+    keep = set()
+    done = [0]
+
+    def one(entry):
+        key, s = entry
+        if cancelled():
+            return
+        info = series_info(s.get('series_id'))
+        seasons = episodes_by_season(info) if info else {}
+        if not seasons:
+            return
+        d = os.path.join(LIB_SHOWS, key)
+        os.makedirs(d, exist_ok=True)
+        tmdb = str(s.get('tmdb') or '').strip()
+        if tmdb.isdigit():
+            _write_if_changed(os.path.join(d, 'tvshow.nfo'), 'https://www.themoviedb.org/tv/%s\n' % tmdb)
+        wanted = {'tvshow.nfo'}
+        for season, eps in seasons.items():
+            sn = int(season) if str(season).isdigit() else 1
+            sd = 'Season %02d' % sn
+            os.makedirs(os.path.join(d, sd), exist_ok=True)
+            wanted.add(sd)
+            for e in eps:
+                en = int(e.get('episode_num') or 0) if str(e.get('episode_num') or 0).isdigit() else 0
+                fn = '%s S%02dE%02d.strm' % (key, sn, en)
+                url = BASE.rstrip('?') + '?' + urllib.parse.urlencode({
+                    'action': 'play', 'kind': 'series', 'id': e.get('id'), 'ext': e.get('container_extension') or 'mkv',
+                    'series': s.get('series_id'), 's': sn, 'e': en})
+                _write_if_changed(os.path.join(d, sd, fn), url)
+                wanted.add(os.path.join(sd, fn))
+        for sd in [x for x in os.listdir(d) if x.startswith('Season ')]:
+            for fn in os.listdir(os.path.join(d, sd)):
+                if os.path.join(sd, fn) not in wanted:
+                    os.remove(os.path.join(d, sd, fn))
+        keep.add(key.lower())
+        done[0] += 1
+        if done[0] % 10 == 0:
+            update(int(done[0] * 100 / max(1, len(uniq))), '%d van %d series  (%s)' % (done[0], len(uniq), key))
+
+    def safe_one(entry):
+        try:
+            one(entry)
+        except Exception as e:
+            log('bibliotheek: serie overgeslagen (%s): %s' % (entry[0], e))
+
+    try:
+        pmap(safe_one, uniq, workers=3)
+    finally:
+        bar.close()
+    removed = []
+    if not cancelled():
+        for name in os.listdir(LIB_SHOWS):
+            if name.lower() not in keep:
+                _rmtree(os.path.join(LIB_SHOWS, name))
+                removed.append(os.path.join(LIB_SHOWS, name))
+    log('bibliotheek series: %d (verwijderd %d)' % (len(keep), len(removed)))
+    return len(keep), removed
+
+
+def library_update(auto=False):
+    _write_if_changed(os.path.join(PROFILE, 'library_last'), str(int(time.time())))
+    for kind in ('vod', 'series'):
+        if _lib_choice(kind) is not None:
+            library_sync(kind, auto=True)
+    if not auto:
+        notify('Bibliotheek bijgewerkt')
+
+
+def library_clear():
+    if not xbmcgui.Dialog().yesno('Bibliotheek', 'Alle Xstraem-films en -series uit de Kodi-bibliotheek halen?'):
+        return
+    _rmtree(LIB_MOVIES)
+    _rmtree(LIB_SHOWS)
+    os.makedirs(LIB_MOVIES, exist_ok=True)
+    os.makedirs(LIB_SHOWS, exist_ok=True)
+    n = lib_remove_under([LIB_MOVIES, LIB_SHOWS])
+    data = _load('library.json', {})
+    for kind in ('vod', 'series'):
+        data.pop('%s|%s' % (SOURCE.get('name'), kind), None)
+    _save('library.json', data)
+    _save('library_status.json', {})
+    notify('Bibliotheek leeggemaakt (%d titels uit Kodi gehaald)' % n)
 
 
 # ---------------------------------------------------------------------------
@@ -1858,6 +2210,16 @@ def router():
             notify('Download wordt gestopt...')
         elif a == 'download_delete':
             download_delete(p.get('f'))
+        elif a == 'library':
+            library_menu()
+        elif a == 'library_sync':
+            library_sync(kind, auto=p.get('auto') == '1')
+        elif a == 'library_update':
+            library_update(auto=p.get('auto') == '1')
+        elif a == 'library_clear':
+            library_clear()
+        elif a == 'library_remove':
+            notify('%d titels uit de bibliotheek gehaald' % lib_remove_under([p.get('prefix', '')]))
         elif a == 'install_upnext':
             xbmc.executebuiltin('InstallAddon(service.upnext)', True)
         elif a == 'surprise':

@@ -81,11 +81,37 @@ class Player(xbmc.Player):
         self.info = None
 
 
+def library_due():
+    """Dagelijks de Kodi-bibliotheek bijwerken, maar nooit tijdens het kijken."""
+    addon = xbmcaddon.Addon(ADDON_ID)
+    if addon.getSetting('library_auto') == 'false' or xbmc.Player().isPlaying():
+        return False
+    import os
+    import xbmcvfs
+    prof = xbmcvfs.translatePath(addon.getAddonInfo('profile'))
+    if not os.path.exists(os.path.join(prof, 'library.json')):
+        return False
+    try:
+        with open(os.path.join(prof, 'library_last')) as f:
+            last = int(f.read().strip() or 0)
+    except Exception:
+        last = 0
+    return time.time() - last > 24 * 3600
+
+
 if __name__ == '__main__':
     log('gestart')
     monitor = xbmc.Monitor()
     player = Player()
+    started = time.time()
     while not monitor.abortRequested():
-        if monitor.waitForAbort(10):
+        if monitor.waitForAbort(60):
             break
+        try:
+            if time.time() - started > 300 and library_due():
+                log('dagelijkse bibliotheek-update')
+                xbmc.executebuiltin('RunPlugin(plugin://%s/?action=library_update&auto=1)' % ADDON_ID)
+                started = time.time()
+        except Exception as e:
+            log('bibliotheek-check: %s' % e)
     log('gestopt')

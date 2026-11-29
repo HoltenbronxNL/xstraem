@@ -7,7 +7,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Kodi-20%20%7C%2021-17B2E7?style=for-the-badge&logo=kodi&logoColor=white">
-  <img src="https://img.shields.io/badge/versie-3.2.1-6FA8FF?style=for-the-badge">
+  <img src="https://img.shields.io/badge/versie-3.3.0-6FA8FF?style=for-the-badge">
   <img src="https://img.shields.io/badge/licentie-MIT-green?style=for-the-badge">
   <img src="https://img.shields.io/badge/taal-Nederlands-orange?style=for-the-badge">
 </p>
@@ -56,6 +56,16 @@
 
 ### Series
 - Serie â†’ **seizoenen** â†’ **afleveringen**, met beschrijving, afbeelding en duur.
+
+### Films en series in de Kodi-bibliotheek (nieuw in 3.3)
+Net zoals live TV in Kodi's **TV**-sectie staat, kun je je films en series in Kodi's eigen **Films** en **Series** zetten:
+- *Extra's → Kodi-bibliotheek* → kies de categorieën (bijv. Netflix NL, Videoland, Disney+).
+- Kodi haalt zelf posters, Nederlandse beschrijvingen, cast en afleveringsinfo op (via TMDb). Waar de provider het TMDb-nummer kent, is de match exact.
+- Je gebruikt alle Kodi-functies: bekeken-vinkjes, filters, "Recent toegevoegd" op het startscherm, slimme afspeellijsten.
+- **Dagelijks automatisch bijwerken**: nieuwe titels komen erbij, verdwenen titels gaan eruit (nooit tijdens het kijken).
+- *Bibliotheek weghalen* haalt alles netjes weer uit Kodi.
+
+> Bij duizenden titels heeft Kodi de eerste keer even nodig om alle info op te halen. Dat gebeurt op de achtergrond.
 
 ### Nieuw in 3.2
 | Functie | Uitleg |
@@ -107,7 +117,7 @@ Werkt op **Windows, Android / Android TV, Fire TV, Nvidia Shield, Linux, macOS e
 Klaar. Nieuwe versies komen voortaan automatisch binnen.
 
 ### Methode 2: los zip-bestand
-Download [`plugin.video.xstraem-3.2.1.zip`](https://holtenbronxnl.github.io/xstraem/kodi/plugin.video.xstraem/plugin.video.xstraem-3.2.1.zip) (of pak hem van de [Releases](https://github.com/HoltenbronxNL/xstraem/releases)-pagina), zet het op je apparaat en kies in Kodi **Add-ons â†’ Installeren vanuit zip-bestand**.
+Download [`plugin.video.xstraem-3.3.0.zip`](https://holtenbronxnl.github.io/xstraem/kodi/plugin.video.xstraem/plugin.video.xstraem-3.3.0.zip) (of pak hem van de [Releases](https://github.com/HoltenbronxNL/xstraem/releases)-pagina), zet het op je apparaat en kies in Kodi **Add-ons â†’ Installeren vanuit zip-bestand**.
 *Let op: met deze methode krijg je geen automatische updates.*
 
 ---
@@ -192,6 +202,8 @@ Wil je de gids verversen of een land toevoegen? Pas je landen aan en voer *Kodi 
 | Geavanceerd | Volwassen content verbergen | aan | |
 | Geavanceerd | PIN | leeg | Gevraagd bij volwassen categorieÃ«n (als die zichtbaar zijn) |
 | Geavanceerd | Downloadmap | add-onmap | Elke map, ook een netwerkmap (smb://, nfs://) |
+| Geavanceerd | Bibliotheekmap | add-onmap | Waar de film- en serieverwijzingen komen |
+| Geavanceerd | Bibliotheek dagelijks bijwerken | aan | |
 | Geavanceerd | Eigen TMDb-sleutel | leeg | Optioneel, voor *Vergelijkbare films* |
 
 ---
