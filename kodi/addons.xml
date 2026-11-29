@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<addons>
+<addon id="plugin.video.xstraem" version="3.0.1" name="Xstraem" provider-name="HoltenbronxNL">
+  <requires>
+    <import addon="xbmc.python" version="3.0.0"/>
+  </requires>
+  <extension point="xbmc.python.pluginsource" library="default.py">
+    <provides>video</provides>
+  </extension>
+  <extension point="xbmc.addon.metadata">
+    <summary lang="nl_NL">De complete Xtream Codes IPTV-ervaring voor Kodi</summary>
+    <description lang="nl_NL">Live TV per land en categorie met Nu/Straks, films en series met posters, plot, cast, rating en trailers, terugkijken (catch-up), favorieten, verder kijken, zoeken, "Verras me" en een volledig gekoppelde Kodi TV-gids (PVR + EPG) met een klik.</description>
+    <summary lang="en_GB">The complete Xtream Codes IPTV experience for Kodi</summary>
+    <description lang="en_GB">Live TV by country and category with Now/Next, movies and series with posters, plot, cast, ratings and trailers, catch-up, favourites, continue watching, search, "Surprise me" and a one-click Kodi TV guide (PVR + EPG).</description>
+    <platform>all</platform>
+    <license>MIT</license>
+    <source>https://github.com/HoltenbronxNL/xstraem</source>
+    <website>https://holtenbronxnl.github.io/xstraem/</website>
+    <disclaimer lang="nl_NL">Xstraem levert zelf geen zenders of content. Je hebt een eigen, legaal Xtream Codes-abonnement nodig.</disclaimer>
+    <disclaimer lang="en_GB">Xstraem does not provide any channels or content. You need your own, legal Xtream Codes subscription.</disclaimer>
+    <news>v3.0.1: duidelijke melding als de provider niet reageert. v3.0.0: Kodi TV-gids koppeling, Nu/Straks in zenderlijst, provider-categorieen per land, volledige film/serie-info, trailers, catch-up, verder kijken, nieuw/top films, Verras me, kinderslot, snelle cache.</news>
+    <assets>
+      <icon>icon.jpg</icon>
+      <fanart>fanart.jpg</fanart>
+    </assets>
+  </extension>
+</addon>
+<addon id="repository.xstraem" name="Xstraem Repository" version="1.0.0" provider-name="HoltenbronxNL">
+  <extension point="xbmc.addon.repository" name="Xstraem Repository">
+    <dir>
+      <info compressed="false">https://holtenbronxnl.github.io/xstraem/kodi/addons.xml</info>
+      <checksum>https://holtenbronxnl.github.io/xstraem/kodi/addons.xml.md5</checksum>
+      <datadir zip="true">https://holtenbronxnl.github.io/xstraem/kodi/</datadir>
+    </dir>
+  </extension>
+  <extension point="xbmc.addon.metadata">
+    <summary lang="nl_NL">Officiele repository van de Xstraem IPTV add-on</summary>
+    <description lang="nl_NL">Installeer en update Xstraem automatisch.</description>
+    <summary lang="en_GB">Official repository for the Xstraem IPTV add-on</summary>
+    <description lang="en_GB">Install and automatically update Xstraem.</description>
+    <platform>all</platform>
+    <license>MIT</license>
+    <assets>
+      <icon>icon.jpg</icon>
+    </assets>
+  </extension>
+</addon>
+</addons>

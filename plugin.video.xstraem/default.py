@@ -1247,7 +1247,12 @@ def router():
     except Exception as e:
         import traceback
         log(traceback.format_exc())
-        xbmcgui.Dialog().ok('Xstraem', 'Er ging iets mis:\n%s\n\nControleer je verbinding of probeer "Cache vernieuwen".' % e)
+        txt = str(e)
+        if 'timed out' in txt or '10060' in txt or 'URLError' in type(e).__name__ or 'urlopen' in txt:
+            xbmcgui.Dialog().ok('Xstraem', 'Je provider reageert niet.\n\nMeestal is dit een tijdelijke blokkade of storing '
+                                'bij de provider. Probeer het later opnieuw, of zet een VPN aan.')
+        else:
+            xbmcgui.Dialog().ok('Xstraem', 'Er ging iets mis:\n%s\n\nProbeer Extra\'s > "Cache vernieuwen".' % e)
 
 
 if __name__ == '__main__':
