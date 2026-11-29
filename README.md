@@ -3,7 +3,8 @@
 </p>
 
 <h1 align="center">Xstraem</h1>
-<p align="center"><b>De complete Xtream Codes IPTV-ervaring voor Kodi, plus een webspeler voor in de browser.</b></p>
+<p align="center"><b>De complete IPTV-ervaring voor Kodi: live TV, films en series, netjes in het Nederlands.</b><br>
+Werkt met Xtream Codes en M3U-afspeellijsten. Inclusief een webspeler voor in de browser.</p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/Kodi-20%20%7C%2021-17B2E7?style=for-the-badge&logo=kodi&logoColor=white">
@@ -18,126 +19,117 @@
 
 ## Inhoud
 - [Wat kan Xstraem?](#wat-kan-xstraem)
-- [Installeren in Kodi (aangeraden: via de repository)](#installeren-in-kodi)
+- [Installeren in Kodi](#installeren-in-kodi)
 - [Eerste keer instellen](#eerste-keer-instellen)
 - [Zo gebruik je het](#zo-gebruik-je-het)
-- [Kodi TV-gids koppelen](#kodi-tv-gids-koppelen)
+- [Live TV in de Kodi TV-gids](#live-tv-in-de-kodi-tv-gids)
+- [Films en series in de Kodi-bibliotheek](#films-en-series-in-de-kodi-bibliotheek)
+- [Profielen, M3U en downloads](#profielen-m3u-en-downloads)
 - [Alle instellingen](#alle-instellingen)
 - [Webspeler (browser)](#webspeler-browser)
 - [Veelgestelde vragen en problemen](#veelgestelde-vragen-en-problemen)
+- [Privacy en veiligheid](#privacy-en-veiligheid)
+- [Versiegeschiedenis](#versiegeschiedenis)
 - [Voor ontwikkelaars](#voor-ontwikkelaars)
 
 ---
 
 ## Wat kan Xstraem?
 
-### Live TV
-- **Eerst per land, dan per categorie.** Bijvoorbeeld *Nederland â†’ Algemeen / Sport / Films / Kinderen*. Je kiest zelf welke landen je ziet.
-- **Wat er nu speelt, direct in de lijst**, met voortgang: `NPO 1 HD   Boer zoekt vrouw (45%)`. In het infovak staat ook wat er **straks** komt.
-- **Programmagids** per zender (contextmenu), met de beschrijving van elk programma.
-- **[R]-label** bij zenders waarop je kunt terugkijken.
-- **Live TV pauzeren en terugspoelen** (timeshift) via InputStream FFmpeg Direct.
-- **Live sport nu**: alleen sportzenders en PPV-kanalen waar nu echt een wedstrijd of evenement op staat.
+### 📺 Live TV
+- **Eerst per land, dan per categorie**, precies zoals je provider ze indeelt. Bijvoorbeeld *Nederland → Algemeen / Sport / Viaplay / Films / Kinderen*. Je kiest zelf welke landen je ziet.
 - **Alle zenders van een land** in één lijst, naast de losse categorieën.
+- **Wat er nu speelt, direct in de lijst**, met voortgang: `NPO 1 HD   Boer zoekt vrouw (45%)`. In het infovak staat ook wat er straks komt.
+- **Programmagids** per zender, met de beschrijving van elk programma.
+- **Live TV pauzeren en terugspoelen** (timeshift).
+- **[R]-label** bij zenders waarop je kunt terugkijken.
+- **Live sport nu**: alleen sportzenders en PPV-kanalen waar nú echt een wedstrijd of evenement op staat, gesorteerd op tijd:
+  `16:55  LIVE  Formule 1 Grand Prix van Qatar   Viaplay PPV 16`
 
-### Terugkijken (catch-up)
-- Alle zenders met een archief op Ã©Ã©n plek.
-- Programma's per dag: *Vandaag, Gisteren, Vrijdag 27 november ...*. EÃ©n klik en het begint.
+### ⏪ Terugkijken (catch-up)
+- Alle zenders met een archief op één plek.
+- Programma's per dag (*Vandaag, Gisteren, Vrijdag 27 november ...*). Eén klik en het begint.
 
-### Kodi TV-gids (PVR)
-- Met **Ã©Ã©n klik** staan je zenders in de officiÃ«le **TV**-sectie van Kodi, met een volledige programmagids, terugkijken en zenderlogo's.
-- De gids wordt **gefilterd** op jouw landen, zodat hij snel laadt.
-
-### Films
+### 🎬 Films
 - **Nieuw toegevoegd**, **Best beoordeeld**, of bladeren per land en categorie (Netflix, Videoland, Disney+, HBO Max ...).
-- Per film: **poster, achtergrond, Nederlands verhaal, Kijkwijzer-leeftijd, score met aantal stemmen, cast met foto's en rollen, regisseur, schrijvers, studio, land, IMDb-nummer, duur en trailer**. Deze info haalt Xstraem bij TMDb, zodat je ook mooie posters ziet als de plaatjes van je provider niet werken.
+- Per film een **volledig info-scherm in het Nederlands**: poster en achtergrond, verhaal, Kijkwijzer-leeftijd, score met aantal stemmen, cast met foto's en rollen, regisseur, schrijvers, studio, land, IMDb-nummer, duur en trailer.
 - **Vergelijkbare films**: aanbevelingen van TMDb, maar alleen titels die jouw provider ook echt heeft.
 - **Verras me!** kiest een willekeurige film met een score van 7 of hoger.
 
-### Series
-- Serie â†’ **seizoenen** â†’ **afleveringen**, met beschrijving, afbeelding en duur.
+### 📚 Series
+- Serie → **seizoenen** (met seizoensposter) → **afleveringen**, met eigen afbeelding, Nederlandse beschrijving, uitzenddatum, gastrollen en duur.
+- **Volgende aflevering**: na het kijken staat de volgende klaar in het hoofdmenu, ook over seizoenen heen.
+- **Automatisch doorkijken**: aan het einde van een aflevering start de volgende, via de **Up Next**-add-on (mooi venster met aftelling) of met de eigen aftelling van 10 seconden.
 
-### Films en series in de Kodi-bibliotheek (nieuw in 3.3)
-Net zoals live TV in Kodi's **TV**-sectie staat, kun je je films en series in Kodi's eigen **Films** en **Series** zetten:
-- *Extra's → Kodi-bibliotheek* → kies de categorieën (bijv. Netflix NL, Videoland, Disney+).
-- Kodi haalt zelf posters, Nederlandse beschrijvingen, cast en afleveringsinfo op (via TMDb). Waar de provider het TMDb-nummer kent, is de match exact.
-- Je gebruikt alle Kodi-functies: bekeken-vinkjes, filters, "Recent toegevoegd" op het startscherm, slimme afspeellijsten.
-- **Dagelijks automatisch bijwerken**: nieuwe titels komen erbij, verdwenen titels gaan eruit (nooit tijdens het kijken).
-- *Bibliotheek weghalen* haalt alles netjes weer uit Kodi.
+> De film- en serie-info komt van **TMDb**. Daardoor zie je ook mooie posters als de plaatjes van je provider niet werken. De info wordt 30 dagen bewaard: de eerste keer duurt een pagina een paar seconden, daarna gaat het direct.
 
-> Bij duizenden titels heeft Kodi de eerste keer even nodig om alle info op te halen. Dat gebeurt op de achtergrond.
+### 🏠 Kodi zoals het hoort
+- **Live TV in de Kodi TV-gids**: met één klik staan je zenders in de officiële **TV**-sectie van Kodi, met volledige programmagids en terugkijken. [Meer info](#live-tv-in-de-kodi-tv-gids)
+- **Films en series in de Kodi-bibliotheek**: je films en series in Kodi's eigen **Films** en **Series**, met bekeken-vinkjes, filters en "Recent toegevoegd". [Meer info](#films-en-series-in-de-kodi-bibliotheek)
 
-### Nieuw in 3.2
-| Functie | Uitleg |
-|---|---|
-| **Meerdere profielen** | Meerdere providers of accounts naast elkaar. Wisselen via *Extra's → Profielen*. Elk profiel heeft een eigen cache |
-| **M3U-afspeellijsten** | Werkt ook met providers die alleen een M3U-link geven: zenders, films en series per groep, met landen, zoeken, favorieten en de Kodi TV-gids (met eigen EPG-link). Een M3U-link mét gebruikersnaam en wachtwoord gebruikt Xstraem automatisch als Xtream-account, voor alle extra functies |
-| **Automatisch volgende aflevering** | Met de officiële **Up Next**-add-on krijg je een mooi venster met aftelling aan het einde van een aflevering. Zonder Up Next toont Xstraem zelf een aftelling van 10 seconden |
-| **Downloaden** | Films en afleveringen downloaden via het contextmenu. De download loopt op de achtergrond met voortgang, is te stoppen, en de bestanden staan onder *Extra's → Downloads* (ook naar een netwerkmap) |
-
-### Handig
+### ⭐ Handig
 | Functie | Uitleg |
 |---|---|
 | **Verder kijken** | Wat je het laatst keek, staat bovenaan het hoofdmenu |
-| **Volgende aflevering** | Na een aflevering staat de volgende (ook over seizoenen heen) klaar in het hoofdmenu |
-| **Zoekgeschiedenis** | Je laatste 15 zoekopdrachten, met één klik opnieuw te zoeken |
-| **Laatst bekeken** | Je geschiedenis (40 items), te wissen |
+| **Laatst bekeken** | Je kijkgeschiedenis (40 items), te wissen |
 | **Favorieten** | Zenders, films en series, via het contextmenu |
-| **Zoeken** | In zenders, films en series tegelijk |
+| **Zoeken** | In zenders, films en series tegelijk, met je laatste 15 zoekopdrachten |
+| **Meerdere profielen** | Meerdere providers of accounts naast elkaar, met één klik wisselen |
+| **M3U-afspeellijsten** | Ook voor providers zonder Xtream-login |
+| **Downloaden** | Films en afleveringen op de achtergrond downloaden, ook naar een netwerkmap |
 | **Kinderslot** | Volwassen content verbergen, optioneel met PIN |
-| **Account** | Verloopdatum, aantal verbindingen, formaten. Je krijgt een waarschuwing als je abonnement binnen 7 dagen afloopt |
-| **Snel en zuinig** | Lijsten worden op schijf bewaard. Xstraem stuurt nooit te veel verzoeken tegelijk (sommige providers blokkeren je anders tijdelijk). Reageert de provider even niet, dan gebruikt hij de laatst bekende lijst |
-| **Nette titels** | `NL - THE MATRIX REVOLUTIONS 4K` wordt `The Matrix Revolutions 4K (2003)` |
+| **Account** | Verloopdatum, aantal verbindingen en formaten. Je krijgt een waarschuwing als je abonnement binnen 7 dagen afloopt |
+| **Snel en zuinig** | Lijsten worden op schijf bewaard. Xstraem stuurt nooit te veel verzoeken tegelijk (providers blokkeren je anders tijdelijk). Reageert je provider even niet, dan zie je de laatst bekende lijsten |
+| **Nette namen** | `NL - THE MATRIX REVOLUTIONS 4K` wordt `The Matrix Revolutions 4K (2003)`, en speciale tekens zoals `ᴿᴬᵂ` worden gewone tekst |
 
 ---
 
 ## Installeren in Kodi
 
-Werkt op **Windows, Android / Android TV, Fire TV, Nvidia Shield, Linux, macOS en Raspberry Pi** (Kodi 20 Nexus of Kodi 21 Omega).
+Werkt op **Windows, Android / Android TV, Fire TV, Nvidia Shield, Linux, macOS en Raspberry Pi**, met Kodi 20 (Nexus) of Kodi 21 (Omega).
 
 ### Methode 1: via de repository (aangeraden, met automatische updates)
 
 1. **Onbekende bronnen toestaan**
-   Kodi â†’ âš™ï¸ Instellingen â†’ **Systeem** â†’ **Add-ons** â†’ zet **Onbekende bronnen** aan â†’ bevestig met **Ja**.
+   Kodi → ⚙️ Instellingen → **Systeem** → **Add-ons** → zet **Onbekende bronnen** aan → bevestig met **Ja**.
 
 2. **Bron toevoegen**
-   âš™ï¸ Instellingen â†’ **Bestandsbeheer** â†’ **Bron toevoegen** â†’ klik op *&lt;Geen&gt;* en typ precies:
+   ⚙️ Instellingen → **Bestandsbeheer** → **Bron toevoegen** → klik op *&lt;Geen&gt;* en typ precies:
    ```
    https://holtenbronxnl.github.io/xstraem/kodi/
    ```
-   Geef de bron de naam **xstraem** â†’ **OK**.
+   Geef de bron de naam **xstraem** → **OK**.
 
 3. **Repository installeren**
-   âš™ï¸ Instellingen â†’ **Add-ons** â†’ **Installeren vanuit zip-bestand** â†’ **xstraem** â†’ `repository.xstraem-1.0.0.zip`.
+   ⚙️ Instellingen → **Add-ons** → **Installeren vanuit zip-bestand** → **xstraem** → `repository.xstraem-1.0.0.zip`.
    Wacht op de melding *"Xstraem Repository add-on ingeschakeld"*.
 
 4. **Xstraem installeren**
-   **Installeren vanuit repository** â†’ **Xstraem Repository** â†’ **Video-add-ons** â†’ **Xstraem** â†’ **Installeren**.
+   **Installeren vanuit repository** → **Xstraem Repository** → **Video-add-ons** → **Xstraem** → **Installeren**.
 
 Klaar. Nieuwe versies komen voortaan automatisch binnen.
 
 ### Methode 2: los zip-bestand
-Download [`plugin.video.xstraem-3.4.0.zip`](https://holtenbronxnl.github.io/xstraem/kodi/plugin.video.xstraem/plugin.video.xstraem-3.4.0.zip) (of pak hem van de [Releases](https://github.com/HoltenbronxNL/xstraem/releases)-pagina), zet het op je apparaat en kies in Kodi **Add-ons â†’ Installeren vanuit zip-bestand**.
+Download [`plugin.video.xstraem-3.4.0.zip`](https://holtenbronxnl.github.io/xstraem/kodi/plugin.video.xstraem/plugin.video.xstraem-3.4.0.zip) (of haal hem van de [Releases](https://github.com/HoltenbronxNL/xstraem/releases)-pagina), zet hem op je apparaat en kies in Kodi **Add-ons → Installeren vanuit zip-bestand**.
 *Let op: met deze methode krijg je geen automatische updates.*
 
 ---
 
 ## Eerste keer instellen
 
-1. Open **Add-ons â†’ Video-add-ons â†’ Xstraem**.
-2. Xstraem vraagt om je gegevens (of open zelf *Extra's â†’ Instellingen*):
+1. Open **Add-ons → Video-add-ons → Xstraem**. Xstraem vraagt nu om je gegevens (je kunt ook zelf *Extra's → Instellingen* openen).
+2. **Heb je een Xtream Codes-account?** Laat **Bron** op *Xtream Codes* staan en vul in:
    | Veld | Voorbeeld |
    |---|---|
    | Server-URL | `http://mijnprovider.nl:8080` |
    | Gebruikersnaam | van je provider |
    | Wachtwoord | van je provider |
-3. Kies onder **Weergave â†’ Landen** welke landen je wilt zien, bijvoorbeeld `NL,BE,DE,UK,EN,US`.
+
+   **Heb je alleen een M3U-link?** Zet **Bron** op *M3U-afspeellijst* en vul de **M3U-link** in, en eventueel een **EPG-link** voor de programmagids.
+3. Kies onder **Weergave → Landen** welke landen je wilt zien, bijvoorbeeld `NL,BE,DE,UK,EN,US`.
 4. Klik op **OK**. Klaar.
 
-**Heb je alleen een M3U-link?** Zet in de instellingen **Bron** op *M3U-afspeellijst* en vul de **M3U-link** in (en eventueel een **EPG-link** voor de programmagids).
-**Meer accounts?** Voeg ze toe via *Extra's → Profielen → Profiel toevoegen*.
-
-> Tip: je landcodes zie je zelf terug in *Live TV â†’ Alle landen...*. Daar staan alle landen die jouw provider aanbiedt.
+> **Tip:** welke landcodes je provider gebruikt, zie je in *Live TV → Alle landen...*.
 
 ---
 
@@ -145,45 +137,76 @@ Download [`plugin.video.xstraem-3.4.0.zip`](https://holtenbronxnl.github.io/xstr
 
 ```
 Xstraem
-â”œâ”€â”€ Verder kijken: <laatst bekeken>
-â”œâ”€â”€ Live TV â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ Nederland â”€â”€â”€ Algemeen â”€â”€â”€ NPO 1 HD   Journaal (40%)  [R]
-â”‚                       Belgie        Sport
-â”‚                       ...           Films ...
-â”‚                       Alle landen...
-â”œâ”€â”€ Films â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ Nieuw toegevoegd / Best beoordeeld / Per land en categorie
-â”œâ”€â”€ Series â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ land â”€â”€â”€ categorie â”€â”€â”€ serie â”€â”€â”€ seizoen â”€â”€â”€ aflevering
-â”œâ”€â”€ Terugkijken â”€â”€â”€â”€â”€â”€â”€ zender â”€â”€â”€ Vandaag / Gisteren / ... â”€â”€â”€ programma
-â”œâ”€â”€ Favorieten
-â”œâ”€â”€ Laatst bekeken
-â”œâ”€â”€ Zoeken
-â”œâ”€â”€ Verras me!
-â””â”€â”€ Extra's â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ Kodi TV-gids koppelen / Account / Zoeken in alle landen /
-                        Cache vernieuwen / Instellingen
+├── Volgende aflevering:  <na het kijken van een aflevering>
+├── Verder kijken:        <wat je het laatst keek>
+├── Live TV ─────────── Nederland ─── Alle zenders / Algemeen / Sport / ...
+│                       Belgie
+│                       ...
+│                       Alle landen...
+├── Films ───────────── Nieuw toegevoegd / Best beoordeeld / Per land en categorie
+├── Series ──────────── land ─── categorie ─── serie ─── seizoen ─── aflevering
+├── Live sport nu ───── evenementen nu en straks + sportzenders met wat er speelt
+├── Terugkijken ─────── zender ─── Vandaag / Gisteren / ... ─── programma
+├── Favorieten
+├── Laatst bekeken
+├── Zoeken ──────────── nieuwe zoekopdracht / zoeken in alle landen / eerdere zoekopdrachten
+├── Verras me!
+└── Extra's ─────────── Kodi TV-gids koppelen / Kodi-bibliotheek / Profielen / Downloads /
+                        Up Next installeren / Account / Cache vernieuwen / Instellingen
 ```
 
 **Contextmenu** (rechtermuisklik, toets **C**, of lang indrukken op de afstandsbediening):
 
 | Bij | Opties |
 |---|---|
-| Zender | Programmagids Â· Terugkijken Â· Toevoegen aan favorieten |
-| Film | Volledige info Â· Trailer bekijken Â· Vergelijkbare films Â· Favoriet |
-| Serie | Volledige info Â· Trailer bekijken Â· Favoriet |
+| Zender | Programmagids · Terugkijken · Toevoegen aan favorieten |
+| Film | Volledige info · Trailer bekijken · Vergelijkbare films · Downloaden · Favoriet |
+| Serie | Volledige info · Trailer bekijken · Favoriet |
+| Aflevering | Volledige info · Downloaden |
 
 > Trailers spelen via de **YouTube**-add-on. Heb je die nog niet, dan biedt Xstraem hem automatisch aan.
 
 ---
 
-## Kodi TV-gids koppelen
+## Live TV in de Kodi TV-gids
 
-1. Xstraem â†’ **Extra's** â†’ **Kodi TV-gids koppelen**.
-2. Kies welke categorieën in de gids komen (de gewone zenders staan al aangevinkt; PPV, radio en dubbele 4K-versies niet) en bevestig. Xstraem:
-   - maakt een zenderlijst van jouw landen (zonder volwassen content),
-   - downloadt de programmagids en houdt alleen jouw zenders over,
-   - stelt **PVR IPTV Simple Client** automatisch in (en installeert hem als dat nodig is), met terugkijken.
-3. Kies **Ja** om Kodi te herstarten.
-4. Ga in het Kodi-hoofdmenu naar **TV** â†’ **Gids**.
+Met één klik staan je zenders in de officiële **TV**-sectie van Kodi, met volledige programmagids, terugkijken en zenderlogo's.
 
-Wil je de gids verversen of een land toevoegen? Pas je landen aan en voer *Kodi TV-gids koppelen* opnieuw uit.
+1. Xstraem → **Extra's** → **Kodi TV-gids koppelen**.
+2. Kies welke categorieën in de gids komen. Van je eerste land staan alle gewone zenders al aangevinkt, van de andere landen de hoofdcategorieën (algemeen, nieuws, sport, kids, documentaire, entertainment). PPV, radio en dubbele 4K-versies staan uit, zodat de gids snel blijft.
+3. Xstraem maakt de zenderlijst, downloadt de programmagids, houdt alleen jouw zenders over en stelt **PVR IPTV Simple Client** automatisch in (en installeert hem als dat nodig is).
+4. Kies **Ja** om Kodi te herstarten, en ga daarna in het Kodi-hoofdmenu naar **TV** → **Gids**.
+
+Wil je de gids verversen of andere categorieën kiezen? Voer *Kodi TV-gids koppelen* gewoon opnieuw uit.
+
+---
+
+## Films en series in de Kodi-bibliotheek
+
+Net zoals live TV in Kodi's **TV**-sectie staat, kun je je films en series in Kodi's eigen **Films** en **Series** zetten.
+
+1. Xstraem → **Extra's** → **Kodi-bibliotheek (Films & Series)**.
+2. Kies **Films in Kodi-bibliotheek zetten** en vink de categorieën aan die je wilt (bijvoorbeeld Netflix NL, Videoland, Disney+). Doe hetzelfde voor **Series**.
+3. Ga in het Kodi-hoofdmenu naar **Films** of **Series**.
+
+Wat je krijgt:
+- Kodi haalt zelf posters, **Nederlandse** beschrijvingen, cast en afleveringsinfo op (via TMDb). Waar je provider het TMDb-nummer kent, vindt Kodi exact de juiste titel.
+- Alle Kodi-functies: bekeken-vinkjes, filters, sorteren, "Recent toegevoegd" op het startscherm, slimme afspeellijsten.
+- **Dagelijks automatisch bijwerken**: nieuwe titels komen erbij, verdwenen titels gaan eruit. Dat gebeurt nooit tijdens het kijken.
+- Afspelen loopt via Xstraem, dus *Volgende aflevering* en Up Next werken ook vanuit de bibliotheek.
+- **Bibliotheek weghalen** haalt alles netjes weer uit Kodi.
+
+> Bij duizenden titels heeft Kodi de eerste keer even nodig om alle info op te halen. Dat gebeurt op de achtergrond. Voor series haalt Xstraem per serie de afleveringen op; dat gaat bewust rustig, zodat je provider je niet blokkeert.
+
+---
+
+## Profielen, M3U en downloads
+
+**Meerdere profielen**: *Extra's → Profielen → Profiel toevoegen*. Kies *Xtream Codes* of *M3U-afspeellijst*, geef het profiel een naam en vul de gegevens in. Xstraem controleert meteen of inloggen lukt. Wisselen doe je met één klik in hetzelfde menu; elk profiel heeft een eigen cache.
+
+**M3U-afspeellijsten**: zenders, films en series worden per groep getoond, met landen, zoeken, favorieten en de Kodi TV-gids (met je eigen EPG-link). Is je M3U-link een Xtream-link (met gebruikersnaam en wachtwoord erin), dan gebruikt Xstraem automatisch de Xtream-gegevens. Zo krijg je ook programmagids, terugkijken en film-info.
+
+**Downloaden**: kies *Downloaden* in het contextmenu van een film of aflevering. De download loopt op de achtergrond met voortgang en is te stoppen. Je bestanden staan onder *Extra's → Downloads*. De map kies je zelf in de instellingen, ook een netwerkmap.
 
 ---
 
@@ -191,31 +214,33 @@ Wil je de gids verversen of een land toevoegen? Pas je landen aan en voer *Kodi 
 
 | Tabblad | Instelling | Standaard | Uitleg |
 |---|---|---|---|
-| Account | Server-URL, gebruikersnaam, wachtwoord | â€” | Van je provider |
-| Weergave | Landen | `NL,BE,DE,UK,EN,US` | Landcodes, komma-gescheiden |
-| Weergave | Nu/Straks in zenderlijst | aan | Uitzetten maakt de lijsten iets sneller |
+| Account | Bron | Xtream Codes | *Xtream Codes* of *M3U-afspeellijst* |
+| Account | Server-URL, gebruikersnaam, wachtwoord | leeg | Bij Xtream Codes |
+| Account | M3U-link, EPG-link | leeg | Bij een M3U-afspeellijst |
+| Weergave | Landen | `NL,BE,DE,UK,EN,US` | Landcodes, komma-gescheiden. Het eerste land is je hoofdland |
+| Weergave | Nu/Straks in zenderlijst | aan | Uitzetten maakt de zenderlijsten iets sneller |
 | Weergave | Items per pagina | 40 | Films en series per pagina |
-| Weergave | Live TV pauzeren/terugspoelen | aan | Gebruikt InputStream FFmpeg Direct (standaard aanwezig in Kodi) |
-| Weergave | Automatisch volgende aflevering | aan | Via Up Next, of een eigen aftelling van 10 seconden |
-| Weergave | Live als .ts | uit | Aanzetten maakt **pauzeren van live TV** mogelijk en is soms stabieler |
+| Weergave | Live TV pauzeren en terugspoelen | aan | Gebruikt InputStream FFmpeg Direct (standaard aanwezig in Kodi) |
+| Weergave | Automatisch volgende aflevering | aan | Via Up Next, of de eigen aftelling van 10 seconden |
+| Weergave | Live zenders afspelen als .ts | uit | Soms stabieler bij haperende zenders |
 | Geavanceerd | Cache-duur | 12 uur | Hoe lang lijsten bewaard blijven |
 | Geavanceerd | Volwassen content verbergen | aan | |
-| Geavanceerd | PIN | leeg | Gevraagd bij volwassen categorieÃ«n (als die zichtbaar zijn) |
-| Geavanceerd | Downloadmap | add-onmap | Elke map, ook een netwerkmap (smb://, nfs://) |
-| Geavanceerd | Bibliotheekmap | add-onmap | Waar de film- en serieverwijzingen komen |
-| Geavanceerd | Bibliotheek dagelijks bijwerken | aan | |
-| Geavanceerd | Eigen TMDb-sleutel | leeg | Optioneel, voor *Vergelijkbare films* |
+| Geavanceerd | PIN voor volwassen content | leeg | Wordt gevraagd bij volwassen categorieën (als die zichtbaar zijn) |
+| Geavanceerd | Downloadmap | add-onmap | Elke map, ook een netwerkmap (`smb://`, `nfs://`) |
+| Geavanceerd | Bibliotheekmap | add-onmap | Waar de film- en serieverwijzingen voor de Kodi-bibliotheek komen |
+| Geavanceerd | Kodi-bibliotheek dagelijks bijwerken | aan | |
+| Geavanceerd | Eigen TMDb API-sleutel | leeg | Optioneel. Zonder eigen sleutel gebruikt Xstraem die van Kodi |
 
 ---
 
 ## Webspeler (browser)
 
-In deze repository zit ook een **webspeler** (`index.html`): Xtream-login, Live TV / Films / Series, landen- en genrefilters, EPG en 10 indelingen.
+In deze repository zit ook een **webspeler** (`index.html`): Xtream-login, Live TV / Films / Series, landen- en genrefilters, programmagids en 10 indelingen.
 
-- **Lokaal:** download de repo en open `index.html`, of start `start-server.bat` en ga naar `http://localhost:8080` (ook bereikbaar vanaf je telefoon of Xbox in hetzelfde netwerk via `http://<ip-van-je-pc>:8080`).
+- **Lokaal:** download de repository en open `index.html`, of start `start-server.bat` en ga naar `http://localhost:8080`. Andere apparaten in hetzelfde netwerk (telefoon, tablet, Xbox) gebruiken `http://<ip-van-je-pc>:8080`.
 - **Online:** <https://holtenbronxnl.github.io/xstraem/>
   *Let op:* de meeste providers gebruiken `http://`, en browsers blokkeren `http`-streams op een `https`-website. Werkt het online niet, gebruik de webspeler dan lokaal.
-- **Linux-server / VM:** `bash setup-server.sh` en daarna, voor automatisch starten, `sudo bash install-service.sh`.
+- **Linux-server of virtuele machine:** `bash setup-server.sh`, en daarna voor automatisch starten `sudo bash install-service.sh`.
 
 ---
 
@@ -224,40 +249,52 @@ In deze repository zit ook een **webspeler** (`index.html`): Xtream-login, Live 
 <details><summary><b>"Je provider reageert niet"</b></summary>
 
 Je provider is niet bereikbaar. Mogelijke oorzaken:
-- een storing bij de provider (wacht even),
-- **een tijdelijke blokkade** omdat er te veel verbindingen waren. Die verdwijnt meestal na een paar uur vanzelf,
-- een **VPN**: veel providers blokkeren VPN-adressen (fout 403). Zet je VPN uit,
-- een **virusscanner of firewall** (bijv. F-Secure) blokkeert het adres van je provider. Zet het op de lijst met toegestane sites.
+- een storing bij de provider (wacht even);
+- **een tijdelijke blokkade** omdat er te veel verbindingen waren. Die verdwijnt meestal na een paar uur vanzelf;
+- een **VPN**: veel providers blokkeren VPN-adressen (fout 403). Zet je VPN uit;
+- een **virusscanner of firewall** (bijvoorbeeld F-Secure) blokkeert het adres van je provider. Zet het op de lijst met toegestane sites.
+
+Zolang je provider niet reageert, toont Xstraem de laatst bekende lijsten.
 </details>
 
 <details><summary><b>Wel geluid, geen beeld</b></summary>
 
-Meestal gaat het om een **4K/HEVC**-zender en kan je apparaat die codec niet afspelen. Kies de HD-versie van de zender. Op Windows kun je ook *HEVC Video Extensions* uit de Microsoft Store installeren.
+Meestal gaat het om een **4K/HEVC**-zender die je apparaat niet kan afspelen. Kies de HD-versie van de zender. Op Windows kun je ook *HEVC Video Extensions* uit de Microsoft Store installeren.
 </details>
 
 <details><summary><b>Zender hapert of stopt</b></summary>
 
-Zet *Instellingen â†’ Weergave â†’ Live als .ts* aan. Controleer ook of je niet al op meer apparaten kijkt dan je abonnement toestaat (zie *Extra's â†’ Account*).
+Zet *Instellingen → Weergave → Live zenders afspelen als .ts* aan. Controleer ook of je niet op meer apparaten tegelijk kijkt dan je abonnement toestaat (zie *Extra's → Account*).
+</details>
+
+<details><summary><b>Geen posters of beschrijving</b></summary>
+
+Xstraem haalt de info bij TMDb op. Heeft een titel geen TMDb-nummer bij je provider, dan gebruikt Xstraem de info van de provider zelf. Kies eventueel *Extra's → Cache vernieuwen*.
 </details>
 
 <details><summary><b>Ik zie mijn land niet</b></summary>
 
-Kijk in *Live TV â†’ Alle landen...* welke code jouw provider gebruikt en voeg die toe bij *Instellingen â†’ Landen*.
+Kijk in *Live TV → Alle landen...* welke code jouw provider gebruikt, en voeg die toe bij *Instellingen → Landen*.
 </details>
 
-<details><summary><b>Downloaden lukt niet of zender stopt tijdens downloaden</b></summary>
+<details><summary><b>Films of series verschijnen niet in de Kodi-bibliotheek</b></summary>
+
+Kodi moet de info eerst ophalen; bij veel titels duurt dat even. Je ziet de voortgang rechtsboven in Kodi. Kies daarna eventueel *Extra's → Kodi-bibliotheek → Bibliotheek nu bijwerken*.
+</details>
+
+<details><summary><b>Downloaden lukt niet, of de zender stopt tijdens het downloaden</b></summary>
 
 Een download gebruikt een verbinding van je abonnement. Mag je maar 1 verbinding tegelijk gebruiken, dan kun je tijdens het downloaden niet kijken.
 </details>
 
 <details><summary><b>Lijsten zijn verouderd</b></summary>
 
-*Extra's â†’ Cache vernieuwen.*
+Kies *Extra's → Cache vernieuwen*.
 </details>
 
 <details><summary><b>Geen programmagids</b></summary>
 
-Niet elke zender heeft EPG-gegevens. Dat hangt af van je provider.
+Niet elke zender heeft programmagegevens. Dat hangt af van je provider.
 </details>
 
 <details><summary><b>Is dit legaal?</b></summary>
@@ -265,7 +302,32 @@ Niet elke zender heeft EPG-gegevens. Dat hangt af van je provider.
 Xstraem is een speler, net als VLC of Kodi zelf. Het levert geen content. Zorg dat je abonnement legaal is.
 </details>
 
-Een foutmelding gevonden? Maak een [Issue](https://github.com/HoltenbronxNL/xstraem/issues) aan, met je Kodi-versie, je apparaat en het logbestand (`kodi.log`). **Zet nooit je inloggegevens in een issue.**
+Een fout gevonden? Maak een [Issue](https://github.com/HoltenbronxNL/xstraem/issues) aan, met je Kodi-versie, je apparaat en het logbestand (`kodi.log`). **Zet nooit je inloggegevens in een issue.**
+
+---
+
+## Privacy en veiligheid
+
+- Je inloggegevens worden alleen op je eigen apparaat opgeslagen (in de Kodi-instellingen) en alleen naar je eigen provider gestuurd.
+- Voor film- en serie-info vraagt Xstraem gegevens op bij **TMDb**, alleen op basis van titel- en TMDb-nummers. Je inloggegevens gaan daar niet heen.
+- Xstraem verzamelt geen gebruiksgegevens.
+- Deze repository bevat **geen** inloggegevens. Het release-script controleert dat bij elke nieuwe versie automatisch.
+
+---
+
+## Versiegeschiedenis
+
+| Versie | Belangrijkste wijzigingen |
+|---|---|
+| **3.4.0** | Volledige Nederlandse film- en serie-info via TMDb: posters, cast met foto's, Kijkwijzer, afleveringsinfo |
+| **3.3.0** | Films en series in de Kodi-bibliotheek, met dagelijks automatisch bijwerken |
+| **3.2.1** | Slimmere *Live sport nu*, TV-gids met categoriekeuze (veel sneller), nette namen |
+| **3.2.0** | Meerdere profielen, M3U-afspeellijsten, automatisch volgende aflevering (Up Next), downloaden |
+| **3.1.0** | Live TV pauzeren, *Volgende aflevering*, *Live sport nu*, alles per land, zoekgeschiedenis |
+| **3.0.1** | Kodi-repository met automatische updates |
+| **3.0.0** | Volledig vernieuwd: TV-gids, terugkijken, film-info, favorieten, zoeken, *Verras me!* |
+
+Alle versies met downloads staan op de [Releases](https://github.com/HoltenbronxNL/xstraem/releases)-pagina.
 
 ---
 
@@ -273,22 +335,31 @@ Een foutmelding gevonden? Maak een [Issue](https://github.com/HoltenbronxNL/xstr
 
 ```
 xstraem/
-â”œâ”€â”€ plugin.video.xstraem/     De Kodi add-on (Python 3)
-â”‚   â”œâ”€â”€ addon.xml
-â”‚   â”œâ”€â”€ default.py            Alle logica (router, Xtream API, cache, EPG, PVR)
-â”‚   â””â”€â”€ resources/            Instellingen + vertalingen (nl_NL, en_GB)
-â”œâ”€â”€ repository.xstraem/       De Kodi-repository add-on
-â”œâ”€â”€ kodi/                     Gegenereerde repository (GitHub Pages)
-â”œâ”€â”€ build_repo.py             Bouwt kodi/ (zips, addons.xml, md5)
-â”œâ”€â”€ index.html + hls.min.js   Webspeler
-â””â”€â”€ *.sh / *.bat              Hulpscripts voor een thuisserver
+├── plugin.video.xstraem/     De Kodi-add-on (Python 3)
+│   ├── addon.xml
+│   ├── default.py            Alle logica: Xtream/M3U, profielen, cache, EPG, TMDb, PVR, bibliotheek, downloads
+│   ├── service.py            Achtergronddienst: volgende aflevering (Up Next / aftelling), dagelijkse bibliotheek-update
+│   └── resources/            Instellingen en vertalingen (nl_NL, en_GB)
+├── repository.xstraem/       De Kodi-repository-add-on
+├── kodi/                     Gegenereerde Kodi-repository (gepubliceerd via GitHub Pages)
+├── build_repo.py             Bouwt kodi/ (zips, addons.xml, md5) en controleert de XML
+├── release.py                Brengt een nieuwe versie uit
+├── index.html + hls.min.js   Webspeler
+└── *.sh / *.bat              Hulpscripts voor een thuisserver
 ```
 
-**Nieuwe versie uitbrengen:** verhoog `version` in `plugin.video.xstraem/addon.xml` â†’ `python build_repo.py` â†’ commit en push. Kodi-gebruikers krijgen de update dan automatisch.
+**Nieuwe versie uitbrengen:**
+```
+python release.py <versie> "<korte samenvatting>" notities.md
+```
+Dit hoogt het versienummer op, bouwt de Kodi-repository, controleert dat er geen inloggegevens in de repository staan, pusht naar GitHub en maakt een release met downloads. Kodi-gebruikers met de repository krijgen de update automatisch.
+De controle op inloggegevens gebruikt een lokaal bestand `.leakcheck` (één zoekwoord per regel). Dat bestand staat in `.gitignore` en gaat nooit naar GitHub.
 
 **Gebruikte Xtream-API's:** `get_live_categories`, `get_live_streams`, `get_vod_categories`, `get_vod_streams`, `get_vod_info`, `get_series_categories`, `get_series`, `get_series_info`, `get_short_epg`, `get_simple_data_table`, `xmltv.php`, `/timeshift/`.
 
-**Met dank aan / geÃ¯nspireerd door:** Kodi, PVR IPTV Simple Client, TMDb, hls.js, en de open-source add-ons XCUI Streams en XStream Pro.
+**Met dank aan / geïnspireerd door:** Kodi, PVR IPTV Simple Client, Up Next, TMDb, hls.js, en de open-source add-ons XCUI Streams en XStream Pro.
 
 ## Licentie
 [MIT](LICENSE). Vrij te gebruiken, aan te passen en te delen.
+
+<sub>Deze add-on gebruikt de TMDb API, maar wordt niet ondersteund of gecertificeerd door TMDb.</sub>
