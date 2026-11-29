@@ -7,7 +7,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Kodi-20%20%7C%2021-17B2E7?style=for-the-badge&logo=kodi&logoColor=white">
-  <img src="https://img.shields.io/badge/versie-3.3.0-6FA8FF?style=for-the-badge">
+  <img src="https://img.shields.io/badge/versie-3.4.0-6FA8FF?style=for-the-badge">
   <img src="https://img.shields.io/badge/licentie-MIT-green?style=for-the-badge">
   <img src="https://img.shields.io/badge/taal-Nederlands-orange?style=for-the-badge">
 </p>
@@ -50,7 +50,7 @@
 
 ### Films
 - **Nieuw toegevoegd**, **Best beoordeeld**, of bladeren per land en categorie (Netflix, Videoland, Disney+, HBO Max ...).
-- Per film: **poster, achtergrond, verhaal, cast, regisseur, score, jaar, duur en trailer**.
+- Per film: **poster, achtergrond, Nederlands verhaal, Kijkwijzer-leeftijd, score met aantal stemmen, cast met foto's en rollen, regisseur, schrijvers, studio, land, IMDb-nummer, duur en trailer**. Deze info haalt Xstraem bij TMDb, zodat je ook mooie posters ziet als de plaatjes van je provider niet werken.
 - **Vergelijkbare films**: aanbevelingen van TMDb, maar alleen titels die jouw provider ook echt heeft.
 - **Verras me!** kiest een willekeurige film met een score van 7 of hoger.
 
@@ -117,7 +117,7 @@ Werkt op **Windows, Android / Android TV, Fire TV, Nvidia Shield, Linux, macOS e
 Klaar. Nieuwe versies komen voortaan automatisch binnen.
 
 ### Methode 2: los zip-bestand
-Download [`plugin.video.xstraem-3.3.0.zip`](https://holtenbronxnl.github.io/xstraem/kodi/plugin.video.xstraem/plugin.video.xstraem-3.3.0.zip) (of pak hem van de [Releases](https://github.com/HoltenbronxNL/xstraem/releases)-pagina), zet het op je apparaat en kies in Kodi **Add-ons â†’ Installeren vanuit zip-bestand**.
+Download [`plugin.video.xstraem-3.4.0.zip`](https://holtenbronxnl.github.io/xstraem/kodi/plugin.video.xstraem/plugin.video.xstraem-3.4.0.zip) (of pak hem van de [Releases](https://github.com/HoltenbronxNL/xstraem/releases)-pagina), zet het op je apparaat en kies in Kodi **Add-ons â†’ Installeren vanuit zip-bestand**.
 *Let op: met deze methode krijg je geen automatische updates.*
 
 ---

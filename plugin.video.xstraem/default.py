@@ -13,6 +13,7 @@ import base64
 import hashlib
 import datetime
 import unicodedata
+import urllib.error
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
@@ -337,9 +338,31 @@ def set_info(li, d):
             fn(cast(v))
         except Exception:
             pass
+    extra = [
+        ('votes', t.setVotes, int), ('mpaa', t.setMpaa, str), ('tagline', t.setTagLine, str),
+        ('studios', t.setStudios, list), ('countries', t.setCountries, list), ('imdb', t.setIMDBNumber, str),
+        ('writers', t.setWriters, list), ('originaltitle', t.setOriginalTitle, str), ('aired', t.setFirstAired, str),
+    ]
+    for key, fn, cast in extra:
+        if d.get(key):
+            try:
+                fn(cast(d[key]))
+            except Exception:
+                pass
+    if d.get('uniqueids'):
+        try:
+            t.setUniqueIDs({k: str(v) for k, v in d['uniqueids'].items() if v}, 'tmdb')
+        except Exception:
+            pass
     if d.get('cast'):
         try:
-            t.setCast([xbmc.Actor(n.strip()) for n in d['cast'][:15] if n.strip()])
+            actors = []
+            for i, c in enumerate(d['cast'][:20]):
+                if isinstance(c, dict):
+                    actors.append(xbmc.Actor(c.get('name', ''), c.get('role', ''), i, c.get('thumb', '')))
+                elif str(c).strip():
+                    actors.append(xbmc.Actor(str(c).strip()))
+            t.setCast(actors)
         except Exception:
             pass
 
@@ -746,6 +769,143 @@ def list_catchup_channel(sid, name):
 
 
 # ---------------------------------------------------------------------------
+# TMDb-verrijking: betrouwbare posters en Nederlandse info voor films, series en afleveringen
+# ---------------------------------------------------------------------------
+TMDB_IMG = 'https://image.tmdb.org/t/p/'
+
+
+def tmdb_lang():
+    try:
+        return 'nl-NL' if (xbmc.getLanguage(xbmc.ISO_639_1) or '').lower().startswith('nl') else 'en-US'
+    except Exception:
+        return 'nl-NL'
+
+
+def tmdb_get(path, extra='', lang=None):
+    return http_json('https://api.themoviedb.org/3/%s?api_key=%s&language=%s%s' % (
+        path, TMDB_KEY, lang or tmdb_lang(), extra), timeout=15)
+
+
+def _img(size, p):
+    return TMDB_IMG + size + p if p else ''
+
+
+def _slim_tmdb(d, ttype):
+    credits = d.get('credits') or {}
+    vids = (d.get('videos') or {}).get('results') or []
+    trailer = next((v['key'] for v in vids if v.get('site') == 'YouTube' and v.get('type') == 'Trailer'), None) or \
+        next((v['key'] for v in vids if v.get('site') == 'YouTube'), None)
+    if ttype == 'movie':
+        certs = [r for r in (d.get('release_dates') or {}).get('results') or [] if r.get('iso_3166_1') == 'NL']
+        cert = next((x.get('certification') for c in certs for x in c.get('release_dates') or [] if x.get('certification')), '')
+        directors = [c['name'] for c in credits.get('crew') or [] if c.get('job') == 'Director']
+        writers = [c['name'] for c in credits.get('crew') or [] if c.get('job') in ('Screenplay', 'Writer', 'Novel', 'Story')]
+        studios = [c['name'] for c in d.get('production_companies') or []][:3]
+        runtime = d.get('runtime') or 0
+        date = d.get('release_date') or ''
+    else:
+        cert = next((r.get('rating') for r in (d.get('content_ratings') or {}).get('results') or []
+                     if r.get('iso_3166_1') == 'NL'), '')
+        directors = [c['name'] for c in d.get('created_by') or []]
+        writers = []
+        studios = [c['name'] for c in d.get('networks') or []][:3]
+        runtime = (d.get('episode_run_time') or [0])[0] if d.get('episode_run_time') else 0
+        date = d.get('first_air_date') or ''
+    return {
+        'tmdb': d.get('id'), 'title': d.get('title') or d.get('name') or '',
+        'originaltitle': d.get('original_title') or d.get('original_name') or '',
+        'plot': d.get('overview') or '', 'tagline': d.get('tagline') or '',
+        'poster': _img('w500', d.get('poster_path')), 'fanart': _img('w1280', d.get('backdrop_path')),
+        'year': date[:4], 'premiered': date, 'rating': d.get('vote_average') or 0, 'votes': d.get('vote_count') or 0,
+        'genres': [g['name'] for g in d.get('genres') or []], 'mpaa': ('Kijkwijzer %s' % cert) if cert else '',
+        'cast': [{'name': c.get('name', ''), 'role': c.get('character', ''), 'thumb': _img('w185', c.get('profile_path'))}
+                 for c in (credits.get('cast') or [])[:20]],
+        'directors': directors, 'writers': writers, 'studios': studios,
+        'countries': [c['name'] for c in d.get('production_countries') or []][:3],
+        'imdb': (d.get('external_ids') or {}).get('imdb_id') or d.get('imdb_id') or '',
+        'runtime': runtime, 'trailer': 'plugin://plugin.video.youtube/play/?video_id=%s' % trailer if trailer else '',
+        'seasons': {str(s.get('season_number')): _img('w500', s.get('poster_path')) for s in d.get('seasons') or []},
+    }
+
+
+def tmdb_meta(kind, tid):
+    tid = str(tid or '').strip()
+    if MODE == 'm3u' or not tid.isdigit() or tid == '0':
+        return None
+    ttype = 'movie' if kind == 'movie' else 'tv'
+
+    def build():
+        app = 'credits,videos,external_ids,' + ('release_dates' if ttype == 'movie' else 'content_ratings')
+        try:
+            d = tmdb_get('%s/%s' % (ttype, tid), '&append_to_response=%s&include_video_language=nl,en,null' % app)
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                return {}  # onthouden dat dit nummer niet bestaat
+            raise
+        if not d.get('overview') and tmdb_lang() != 'en-US':
+            try:
+                d['overview'] = tmdb_get('%s/%s' % (ttype, tid), lang='en-US').get('overview') or ''
+            except Exception:
+                pass
+        return _slim_tmdb(d, ttype)
+    try:
+        return cached('tmdb|%s|%s|%s' % (ttype, tid, tmdb_lang()), 30 * 86400, build) or None
+    except Exception as e:
+        log('TMDb %s %s: %s' % (ttype, tid, e))
+        return None
+
+
+def tmdb_season(tid, season):
+    tid = str(tid or '').strip()
+    if MODE == 'm3u' or not tid.isdigit():
+        return {}
+
+    def build():
+        try:
+            d = tmdb_get('tv/%s/season/%s' % (tid, season))
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                return {}
+            raise
+        return {str(e.get('episode_number')): {
+            'title': e.get('name') or '', 'plot': e.get('overview') or '', 'thumb': _img('w500', e.get('still_path')),
+            'aired': e.get('air_date') or '', 'rating': e.get('vote_average') or 0, 'runtime': e.get('runtime') or 0,
+            'directors': [c['name'] for c in e.get('crew') or [] if c.get('job') == 'Director'],
+            'writers': [c['name'] for c in e.get('crew') or [] if c.get('job') in ('Writer', 'Screenplay')],
+            'cast': [{'name': c.get('name', ''), 'role': c.get('character', ''), 'thumb': _img('w185', c.get('profile_path'))}
+                     for c in (e.get('guest_stars') or [])[:10]]}
+            for e in d.get('episodes') or []}
+    try:
+        return cached('tmdbseason|%s|%s|%s' % (tid, season, tmdb_lang()), 30 * 86400, build)
+    except Exception as e:
+        log('TMDb seizoen %s/%s: %s' % (tid, season, e))
+        return {}
+
+
+def apply_meta(d, art, m):
+    """TMDb-info over de providerinfo leggen (TMDb-plaatjes zijn betrouwbaarder, info is Nederlands)."""
+    if not m:
+        return
+    if m.get('poster'):
+        art.update({'poster': m['poster'], 'thumb': m['poster'], 'icon': m['poster']})
+    if m.get('fanart'):
+        art['fanart'] = m['fanart']
+    for key in ('plot', 'genres', 'cast', 'directors', 'writers', 'mpaa', 'votes', 'tagline', 'studios',
+                'countries', 'imdb', 'premiered', 'originaltitle'):
+        if m.get(key):
+            d[key] = m[key]
+    if not d.get('year') and str(m.get('year') or '').isdigit():
+        d['year'] = m['year']
+    if not d.get('rating') and m.get('rating'):
+        d['rating'] = m['rating']
+    if not d.get('duration') and m.get('runtime'):
+        d['duration'] = int(m['runtime']) * 60
+    if not d.get('trailer') and m.get('trailer'):
+        d['trailer'] = m['trailer']
+    d['uniqueids'] = {'tmdb': m.get('tmdb'), 'imdb': m.get('imdb')}
+
+
+# ---------------------------------------------------------------------------
 # Films
 # ---------------------------------------------------------------------------
 def vod_info(sid):
@@ -757,7 +917,7 @@ def vod_info(sid):
         return {}
 
 
-def movie_item(s, info=None):
+def movie_item(s, info=None, meta=None):
     sid = s.get('stream_id')
     i = (info or {}).get('info') or {}
     name = pretty_title(s.get('name'))
@@ -778,9 +938,14 @@ def movie_item(s, info=None):
         'trailer': yt_trailer(i.get('youtube_trailer') or s.get('trailer')), 'mediatype': 'movie',
         'dateadded': datetime.datetime.fromtimestamp(int(added)).strftime('%Y-%m-%d %H:%M:%S') if str(added).isdigit() else None,
     }
+    art = {'poster': poster, 'thumb': poster, 'icon': poster, 'fanart': fanart}
+    apply_meta(d, art, meta)
+    poster, rating = art.get('poster'), to_float(d.get('rating'))
     label = name
     if rating:
         label += '  [COLOR %s]%.1f[/COLOR]' % (DIM, rating)
+    if d.get('mpaa'):
+        label += '  [COLOR %s]%s[/COLOR]' % (DIM, d['mpaa'].replace('Kijkwijzer ', ''))
     ext = s.get('container_extension') or 'mp4'
     menu = [('Volledige info', 'Action(Info)')]
     if d['trailer']:
@@ -791,8 +956,7 @@ def movie_item(s, info=None):
     menu.append(('Downloaden', 'RunPlugin(%s)' % build_url(action='download', kind='vod', id=sid, ext=ext,
                                                          name=name, u=s.get('_url'))))
     menu += fav_menu('vod', sid, name, poster, ext)
-    li = make_item(label, {'poster': poster, 'thumb': poster, 'icon': poster, 'fanart': fanart}, d,
-                   playable=True, menu=menu)
+    li = make_item(label, art, d, playable=True, menu=menu)
     return play_url('vod', sid, ext, u=s.get('_url')), li
 
 
@@ -800,8 +964,10 @@ def render_movies(items, page, action, **extra):
     total = len(items)
     chunk = items[page * PAGE_SIZE:(page + 1) * PAGE_SIZE]
     infos = pmap(lambda s: vod_info(s.get('stream_id')), chunk, workers=6)
-    for s, inf in zip(chunk, infos):
-        url, li = movie_item(s, inf or {})
+    metas = pmap(lambda pair: tmdb_meta('movie', ((pair[1] or {}).get('info') or {}).get('tmdb_id') or pair[0].get('tmdb')),
+                 list(zip(chunk, infos)), workers=8)
+    for s, inf, meta in zip(chunk, infos, metas):
+        url, li = movie_item(s, inf or {}, meta)
         xbmcplugin.addDirectoryItem(HANDLE, url, li, isFolder=False)
     if (page + 1) * PAGE_SIZE < total:
         add('[COLOR %s]Volgende pagina (%d / %d) >>[/COLOR]' % (ACCENT, page + 2, int(math.ceil(total / float(PAGE_SIZE)))),
@@ -882,7 +1048,7 @@ def similar(tmdb):
 # ---------------------------------------------------------------------------
 # Series
 # ---------------------------------------------------------------------------
-def series_item(s):
+def series_item(s, meta=None):
     name = pretty_title(s.get('name'))
     poster = s.get('cover') or ''
     rating = to_float(s.get('rating'))
@@ -894,13 +1060,15 @@ def series_item(s):
          'trailer': yt_trailer(s.get('youtube_trailer')), 'mediatype': 'tvshow'}
     if d['year'] and not d['year'].isdigit():
         d['year'] = None
+    art = {'poster': poster, 'thumb': poster, 'icon': poster, 'fanart': first(s.get('backdrop_path')) or FANART}
+    apply_meta(d, art, meta)
+    poster, rating = art.get('poster'), to_float(d.get('rating'))
     label = name + ('  [COLOR %s]%.1f[/COLOR]' % (DIM, rating) if rating else '')
     menu = [('Volledige info', 'Action(Info)')]
-    if d['trailer']:
+    if d.get('trailer'):
         menu.append(('Trailer bekijken', 'RunPlugin(%s)' % build_url(action='trailer', url=d['trailer'])))
     menu += fav_menu('series', s.get('series_id'), name, poster)
-    li = make_item(label, {'poster': poster, 'thumb': poster, 'icon': poster,
-                           'fanart': first(s.get('backdrop_path')) or FANART}, d, menu=menu)
+    li = make_item(label, art, d, menu=menu)
     return build_url(action='seasons', id=s.get('series_id')), li
 
 
@@ -912,8 +1080,9 @@ def list_series(cat, page):
 
 def render_series(items, page, action, **extra):
     chunk = items[page * PAGE_SIZE:(page + 1) * PAGE_SIZE]
-    for s in chunk:
-        url, li = series_item(s)
+    metas = pmap(lambda s: tmdb_meta('tv', s.get('tmdb')), chunk, workers=8)
+    for s, meta in zip(chunk, metas):
+        url, li = series_item(s, meta)
         xbmcplugin.addDirectoryItem(HANDLE, url, li, isFolder=True)
     if (page + 1) * PAGE_SIZE < len(items):
         add('[COLOR %s]Volgende pagina (%d / %d) >>[/COLOR]' % (ACCENT, page + 2, int(math.ceil(len(items) / float(PAGE_SIZE)))),
@@ -1058,15 +1227,18 @@ def list_seasons(sid):
     covers = {str(s.get('season_number')): s.get('cover_big') or s.get('cover') for s in data.get('seasons') or []}
     show = info.get('name') or ''
     fanart = first(info.get('backdrop_path')) or FANART
+    meta = tmdb_meta('tv', info.get('tmdb')) or {}
+    fanart = meta.get('fanart') or fanart
     keys = sorted(eps.keys(), key=lambda k: int(k) if str(k).isdigit() else 0)
     if len(keys) == 1:
         return list_episodes(sid, keys[0])
     for k in keys:
-        poster = covers.get(str(k)) or info.get('cover') or ''
+        poster = (meta.get('seasons') or {}).get(str(k)) or meta.get('poster') or covers.get(str(k)) or info.get('cover') or ''
         li = make_item('Seizoen %s  [COLOR %s](%d afl.)[/COLOR]' % (k, DIM, len(eps[k])),
                        {'poster': poster, 'thumb': poster, 'fanart': fanart},
-                       {'title': 'Seizoen %s' % k, 'tvshowtitle': show, 'season': int(k) if str(k).isdigit() else 0,
-                        'plot': info.get('plot') or '', 'mediatype': 'season'})
+                       {'title': 'Seizoen %s' % k, 'tvshowtitle': meta.get('title') or show,
+                        'season': int(k) if str(k).isdigit() else 0, 'genres': meta.get('genres'),
+                        'plot': meta.get('plot') or info.get('plot') or '', 'mediatype': 'season'})
         xbmcplugin.addDirectoryItem(HANDLE, build_url(action='episodes', id=sid, season=k), li, isFolder=True)
     end('seasons')
 
@@ -1081,16 +1253,26 @@ def list_episodes(sid, season):
         lst = eps.get(str(season)) or []
     show = info.get('name') or ''
     fanart = first(info.get('backdrop_path')) or FANART
+    meta = tmdb_meta('tv', info.get('tmdb')) or {}
+    tseason = tmdb_season(info.get('tmdb'), season) if meta else {}
+    fanart = meta.get('fanart') or fanart
+    show = meta.get('title') or show
     for e in lst:
         ei = e.get('info') or {}
         num = e.get('episode_num') or 0
+        te = tseason.get(str(int(num)) if str(num).isdigit() else str(num)) or {}
         title = e.get('title') or 'Aflevering %s' % num
         title = re.sub(r'^.*?S\d+\s*E\d+\s*-?\s*', '', title) or title
-        thumb = ei.get('movie_image') or info.get('cover') or ''
+        if te.get('title') and (not title or re.match(r'^(aflevering|episode)\s*\d+$', title, re.I)):
+            title = te['title']
+        thumb = te.get('thumb') or ei.get('movie_image') or meta.get('poster') or info.get('cover') or ''
         d = {'title': title, 'tvshowtitle': show, 'season': int(season) if str(season).isdigit() else 0,
-             'episode': int(num) if str(num).isdigit() else 0, 'plot': ei.get('plot') or '',
-             'rating': to_float(ei.get('rating')), 'duration': int(ei.get('duration_secs') or 0) or None,
-             'mediatype': 'episode'}
+             'episode': int(num) if str(num).isdigit() else 0, 'plot': te.get('plot') or ei.get('plot') or '',
+             'rating': to_float(ei.get('rating')) or to_float(te.get('rating')),
+             'duration': int(ei.get('duration_secs') or 0) or (int(te.get('runtime') or 0) * 60) or None,
+             'aired': te.get('aired'), 'premiered': te.get('aired'), 'directors': te.get('directors'),
+             'writers': te.get('writers'), 'cast': te.get('cast') or meta.get('cast'), 'genres': meta.get('genres'),
+             'mpaa': meta.get('mpaa'), 'mediatype': 'episode'}
         ext = e.get('container_extension') or 'mkv'
         li = make_item('%sx%02d  %s' % (season, int(num) if str(num).isdigit() else 0, title),
                        {'thumb': thumb, 'icon': thumb, 'fanart': fanart}, d, playable=True,
