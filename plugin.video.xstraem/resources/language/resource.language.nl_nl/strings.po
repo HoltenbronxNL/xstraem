@@ -1,0 +1,74 @@
+msgid ""
+msgstr ""
+"Language: nl_NL\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgctxt "#32000"
+msgid "Account"
+msgstr "Account"
+
+msgctxt "#32001"
+msgid "Server URL"
+msgstr "Server-URL"
+
+msgctxt "#32002"
+msgid "Username"
+msgstr "Gebruikersnaam"
+
+msgctxt "#32003"
+msgid "Password"
+msgstr "Wachtwoord"
+
+msgctxt "#32010"
+msgid "Display"
+msgstr "Weergave"
+
+msgctxt "#32011"
+msgid "Countries (codes, comma separated)"
+msgstr "Landen (codes, komma-gescheiden)"
+
+msgctxt "#32012"
+msgid "Show Now/Next in channel list"
+msgstr "Nu/Straks tonen in zenderlijst"
+
+msgctxt "#32013"
+msgid "Items per page"
+msgstr "Items per pagina"
+
+msgctxt "#32014"
+msgid "Play live streams as .ts"
+msgstr "Live zenders afspelen als .ts"
+
+msgctxt "#32020"
+msgid "Advanced"
+msgstr "Geavanceerd"
+
+msgctxt "#32021"
+msgid "Cache duration (hours)"
+msgstr "Cache-duur (uren)"
+
+msgctxt "#32022"
+msgid "Hide adult content"
+msgstr "Volwassen content verbergen"
+
+msgctxt "#32023"
+msgid "PIN for adult content"
+msgstr "PIN voor volwassen content"
+
+msgctxt "#32024"
+msgid "Own TMDb API key (optional)"
+msgstr "Eigen TMDb API-sleutel (optioneel)"
+
+msgctxt "#32101"
+msgid "For example http://myprovider.com:8080"
+msgstr "Bijvoorbeeld http://mijnprovider.nl:8080"
+
+msgctxt "#32111"
+msgid "For example NL,BE,DE,UK,EN,US"
+msgstr "Bijvoorbeeld NL,BE,DE,UK,EN,US"
+
+msgctxt "#32114"
+msgid "Can be more stable and allows pausing live TV"
+msgstr "Kan stabieler zijn en maakt pauzeren van live TV mogelijk"
