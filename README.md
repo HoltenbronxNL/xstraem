@@ -8,7 +8,7 @@ Werkt met Xtream Codes en M3U-afspeellijsten. Inclusief een webspeler voor in de
 
 <p align="center">
   <img src="https://img.shields.io/badge/Kodi-20%20%7C%2021-17B2E7?style=for-the-badge&logo=kodi&logoColor=white">
-  <img src="https://img.shields.io/badge/versie-3.6.0-6FA8FF?style=for-the-badge">
+  <img src="https://img.shields.io/badge/versie-3.7.0-6FA8FF?style=for-the-badge">
   <img src="https://img.shields.io/badge/licentie-MIT-green?style=for-the-badge">
   <img src="https://img.shields.io/badge/taal-Nederlands-orange?style=for-the-badge">
 </p>
@@ -82,7 +82,7 @@ Werkt met Xtream Codes en M3U-afspeellijsten. Inclusief een webspeler voor in de
 | **Downloaden** | Films en afleveringen op de achtergrond downloaden, ook naar een netwerkmap |
 | **Kinderslot** | Volwassen content verbergen, optioneel met PIN |
 | **Account** | Verloopdatum, aantal verbindingen en formaten. Je krijgt een waarschuwing als je abonnement binnen 7 dagen afloopt |
-| **Snel en zuinig** | Lijsten worden op schijf bewaard. Xstraem stuurt nooit te veel verzoeken tegelijk (providers blokkeren je anders tijdelijk). Reageert je provider even niet, dan zie je de laatst bekende lijsten |
+| **Snel en zuinig** | Lijsten verschijnen direct; ontbrekende posters en info komen op de achtergrond binnen en de lijst ververst zichzelf. Lijsten worden op schijf bewaard. Xstraem stuurt nooit te veel verzoeken tegelijk (providers blokkeren je anders tijdelijk). Reageert je provider even niet, dan zie je de laatst bekende lijsten |
 | **Nette namen** | `NL - THE MATRIX REVOLUTIONS 4K` wordt `The Matrix Revolutions 4K (2003)`, en speciale tekens zoals `ᴿᴬᵂ` worden gewone tekst |
 
 ---
@@ -113,7 +113,7 @@ Werkt op **Windows, Android / Android TV, Fire TV, Nvidia Shield, Linux, macOS e
 Klaar. Nieuwe versies komen voortaan automatisch binnen.
 
 ### Methode 2: los zip-bestand
-Download [`plugin.video.xstraem-3.6.0.zip`](https://holtenbronxnl.github.io/xstraem/kodi/plugin.video.xstraem/plugin.video.xstraem-3.6.0.zip) (of haal hem van de [Releases](https://github.com/HoltenbronxNL/xstraem/releases)-pagina), zet hem op je apparaat en kies in Kodi **Add-ons → Installeren vanuit zip-bestand**.
+Download [`plugin.video.xstraem-3.7.0.zip`](https://holtenbronxnl.github.io/xstraem/kodi/plugin.video.xstraem/plugin.video.xstraem-3.7.0.zip) (of haal hem van de [Releases](https://github.com/HoltenbronxNL/xstraem/releases)-pagina), zet hem op je apparaat en kies in Kodi **Add-ons → Installeren vanuit zip-bestand**.
 *Let op: met deze methode krijg je geen automatische updates.*
 
 ---
@@ -189,20 +189,24 @@ Wil je de gids verversen of andere categorieën kiezen? Voer *Kodi TV-gids koppe
 
 ## Films en series in de Kodi-bibliotheek
 
-Net zoals live TV in Kodi's **TV**-sectie staat, kun je je films en series in Kodi's eigen **Films** en **Series** zetten.
+Net zoals live TV in Kodi's **TV**-sectie staat, zet Xstraem je films en series in Kodi's eigen **Films** en **Series**, volledig automatisch en snel.
 
 1. Xstraem → **Extra's** → **Kodi-bibliotheek (Films & Series)**.
-2. Kies **Films in Kodi-bibliotheek zetten** en vink de categorieën aan die je wilt (bijvoorbeeld Netflix NL, Videoland, Disney+). Doe hetzelfde voor **Series**.
-3. Ga in het Kodi-hoofdmenu naar **Films** of **Series**.
+2. Kies **Alles automatisch**. Xstraem neemt de film- en seriecategorieën van je hoofdland. Liever zelf kiezen? Gebruik *Films: categorieën kiezen* of *Series: categorieën kiezen*.
+3. Klaar. Je ziet rechtsboven een klein voortgangsbalkje, en je kunt gewoon doorkijken. Daarna staan je films en series in het Kodi-hoofdmenu onder **Films** en **Series**.
+
+**Waarom het zo snel is:** Xstraem haalt zelf alle info op, met 10 verzoeken tegelijk bij TMDb, en schrijft per film, serie en aflevering een volledig infobestand. Kodi hoeft daardoor niets meer op te zoeken. In onze test kreeg Xstraem de info van **7.696 films in 5 minuten** binnen; Kodi's eigen scraper deed er ruim een uur over. De dagelijkse update duurt daarna **een paar seconden**, omdat alleen nieuwe titels info nodig hebben.
 
 Wat je krijgt:
-- Kodi haalt zelf posters, **Nederlandse** beschrijvingen, cast en afleveringsinfo op (via TMDb). Waar je provider het TMDb-nummer kent, vindt Kodi exact de juiste titel.
-- Alle Kodi-functies: bekeken-vinkjes, filters, sorteren, "Recent toegevoegd" op het startscherm, slimme afspeellijsten.
-- **Dagelijks automatisch bijwerken**: nieuwe titels komen erbij, verdwenen titels gaan eruit. Dat gebeurt nooit tijdens het kijken.
-- Afspelen loopt via Xstraem, dus *Volgende aflevering* en Up Next werken ook vanuit de bibliotheek.
+- Per film en serie: Nederlandse beschrijving, poster, achtergrond, titel-logo, landschapsafbeelding, Kijkwijzer, score met stemmen, genres, studio, land, regisseur, schrijvers, cast met foto's en rollen, trailer en IMDb-nummer.
+- Per aflevering: titel, beschrijving, afbeelding, uitzenddatum, duur, regie en gastrollen. Seizoenen krijgen een eigen poster.
+- Alle Kodi-functies: bekeken-vinkjes, filters, sorteren, "Recent toegevoegd" op het startscherm, slimme afspeellijsten en zoeken.
+- **Dagelijks automatisch bijwerken**: nieuwe titels komen erbij, verdwenen titels gaan eruit, nooit tijdens het kijken. Voor series vraagt Xstraem alleen opnieuw afleveringen op als je provider meldt dat de serie veranderd is.
+- Afspelen loopt via Xstraem, dus *Volgende aflevering*, Up Next en het automatisch opnieuw verbinden werken ook vanuit de bibliotheek.
+- Wordt Kodi tijdens het vullen afgesloten, dan maakt Xstraem het na de volgende start vanzelf af.
 - **Bibliotheek weghalen** haalt alles netjes weer uit Kodi.
 
-> Bij duizenden titels heeft Kodi de eerste keer even nodig om alle info op te halen. Dat gebeurt op de achtergrond. Voor series haalt Xstraem per serie de afleveringen op; dat gaat bewust rustig, zodat je provider je niet blokkeert.
+> Voor series moet Xstraem bij je provider per serie de afleveringen opvragen. Dat gebeurt bewust rustig (5 tegelijk), zodat je provider je niet blokkeert. De eerste keer kan dat bij duizenden series een tijdje duren; daarna gaat het vanzelf en snel.
 
 ---
 
@@ -302,7 +306,7 @@ Kijk in *Live TV → Alle landen...* welke code jouw provider gebruikt, en voeg 
 
 <details><summary><b>Films of series verschijnen niet in de Kodi-bibliotheek</b></summary>
 
-Kodi moet de info eerst ophalen; bij veel titels duurt dat even. Je ziet de voortgang rechtsboven in Kodi. Kies daarna eventueel *Extra's → Kodi-bibliotheek → Bibliotheek nu bijwerken*.
+Kijk rechtsboven of het voortgangsbalkje van Xstraem nog loopt. De eerste keer kost vooral het ophalen van de afleveringen van series tijd. Kies daarna eventueel *Extra's → Kodi-bibliotheek → Bibliotheek nu bijwerken*.
 </details>
 
 <details><summary><b>Downloaden lukt niet, of de zender stopt tijdens het downloaden</b></summary>
@@ -342,6 +346,7 @@ Een fout gevonden? Maak een [Issue](https://github.com/HoltenbronxNL/xstraem/iss
 
 | Versie | Belangrijkste wijzigingen |
 |---|---|
+| **3.7.0** | Lijsten verschijnen direct (info op de achtergrond), Kodi-bibliotheek veel sneller en volledig automatisch: Xstraem schrijft zelf alle info (7.696 films in 5 minuten), knop *Alles automatisch*, alles op de achtergrond, slimme dagelijkse updates, robuuster bij afwijkende series |
 | **3.6.0** | Zenders verbinden automatisch opnieuw bij haperen (stream-proxy), trailers via TMDbM Trailers, Diggz TV Guide automatisch gevuld |
 | **3.5.0** | Speler voor TMDb Helper (afspelen vanaf skin-startschermen), widgets zonder vensters, titel-logo's en landschapsafbeeldingen voor skins |
 | **3.4.0** | Volledige Nederlandse film- en serie-info via TMDb: posters, cast met foto's, Kijkwijzer, afleveringsinfo |

@@ -173,6 +173,18 @@ def http_json(url, timeout=45):
     return json.loads(http_get(url, timeout).decode('utf-8', 'replace'))
 
 
+def cache_peek(key):
+    """Geeft bewaarde data terug zonder iets op te halen (None als er nog niets is)."""
+    path = os.path.join(CACHE_DIR, hashlib.md5(key.encode('utf-8')).hexdigest() + '.json')
+    if os.path.exists(path):
+        try:
+            with open(path, 'r', encoding='utf-8') as f:
+                return json.load(f)
+        except Exception:
+            return None
+    return None
+
+
 def cached(key, ttl, fn):
     path = os.path.join(CACHE_DIR, hashlib.md5(key.encode('utf-8')).hexdigest() + '.json')
     fresh = os.path.exists(path) and (time.time() - os.path.getmtime(path) < ttl)
@@ -877,11 +889,13 @@ def _slim_tmdb(d, ttype):
     }
 
 
-def tmdb_meta(kind, tid):
+def tmdb_meta(kind, tid, cache_only=False):
     tid = str(tid or '').strip()
     if MODE == 'm3u' or not tid.isdigit() or tid == '0':
         return None
     ttype = 'movie' if kind == 'movie' else 'tv'
+    if cache_only:
+        return cache_peek('tmdb2|%s|%s|%s' % (ttype, tid, tmdb_lang())) or None
 
     def build():
         app = 'credits,videos,external_ids,images,' + ('release_dates' if ttype == 'movie' else 'content_ratings')
@@ -930,6 +944,23 @@ def tmdb_season(tid, season):
     except Exception as e:
         log('TMDb seizoen %s/%s: %s' % (tid, season, e))
         return {}
+
+
+def prefetch_later(kind, ids):
+    """Ontbrekende TMDb-info in een apart proces ophalen, zodat de lijst niet hoeft te wachten."""
+    ids = [i for i in dict.fromkeys(ids) if i]
+    if not ids or HANDLE < 0:
+        return
+    xbmc.executebuiltin('RunPlugin(%s)' % build_url(action='prefetch', kind=kind, ids=','.join(ids[:60]),
+                                                    back=sys.argv[0] + sys.argv[2] if len(sys.argv) > 2 else ''))
+
+
+def prefetch(kind, ids, back):
+    ids = [i for i in (ids or '').split(',') if i.isdigit()]
+    pmap(lambda i: tmdb_meta(kind, i), ids, workers=8)
+    # lijst verversen als de kijker er nog naar kijkt
+    if back and xbmc.getInfoLabel('Container.FolderPath').rstrip('/') == back.rstrip('/'):
+        xbmc.executebuiltin('Container.Refresh')
 
 
 def apply_meta(d, art, m):
@@ -1016,9 +1047,16 @@ def movie_item(s, info=None, meta=None):
 def render_movies(items, page, action, **extra):
     total = len(items)
     chunk = items[page * PAGE_SIZE:(page + 1) * PAGE_SIZE]
-    infos = pmap(lambda s: vod_info(s.get('stream_id')), chunk, workers=6)
-    metas = pmap(lambda pair: tmdb_meta('movie', ((pair[1] or {}).get('info') or {}).get('tmdb_id') or pair[0].get('tmdb')),
-                 list(zip(chunk, infos)), workers=8)
+    # 1. wat al bewaard is, meteen gebruiken
+    metas = [tmdb_meta('movie', s.get('tmdb'), cache_only=True) for s in chunk]
+    # 2. providerinfo alleen voor films zonder TMDb-nummer (andere films krijgen alles van TMDb)
+    need_vod = [i for i, s in enumerate(chunk) if not str(s.get('tmdb') or '').strip().isdigit()]
+    infos = [{} for _ in chunk]
+    for i, inf in zip(need_vod, pmap(lambda i: vod_info(chunk[i].get('stream_id')), need_vod, workers=6)):
+        infos[i] = inf or {}
+    # 3. ontbrekende TMDb-info op de achtergrond ophalen; de lijst ververst zichzelf daarna
+    missing = [str(s.get('tmdb')) for s, m in zip(chunk, metas) if m is None and str(s.get('tmdb') or '').isdigit()]
+    prefetch_later('movie', missing)
     for s, inf, meta in zip(chunk, infos, metas):
         url, li = movie_item(s, inf or {}, meta)
         xbmcplugin.addDirectoryItem(HANDLE, url, li, isFolder=False)
@@ -1133,7 +1171,9 @@ def list_series(cat, page):
 
 def render_series(items, page, action, **extra):
     chunk = items[page * PAGE_SIZE:(page + 1) * PAGE_SIZE]
-    metas = pmap(lambda s: tmdb_meta('tv', s.get('tmdb')), chunk, workers=8)
+    metas = [tmdb_meta('tv', s.get('tmdb'), cache_only=True) for s in chunk]
+    prefetch_later('tv', [str(s.get('tmdb')) for s, m in zip(chunk, metas)
+                          if m is None and str(s.get('tmdb') or '').isdigit()])
     for s, meta in zip(chunk, metas):
         url, li = series_item(s, meta)
         xbmcplugin.addDirectoryItem(HANDLE, url, li, isFolder=True)
@@ -1264,20 +1304,26 @@ def sport_now():
     end('videos', cache=False)
 
 
-def series_info(sid):
-    return api('action=get_series_info&series_id=%s' % sid, ttl=6 * 3600) or {}
+def series_info(sid, version=None):
+    """Afleveringen van een serie. Met 'version' (laatste wijziging volgens de provider) wordt het antwoord
+    bewaard tot de serie verandert, zodat dagelijkse updates nauwelijks verzoeken kosten."""
+    if version:
+        data = cached('series_info|%s|%s|%s|%s' % (SERVER, USER, sid, version), 60 * 86400,
+                      lambda: http_json(api_url('action=get_series_info&series_id=%s' % sid), 45))
+    else:
+        data = api('action=get_series_info&series_id=%s' % sid, ttl=6 * 3600)
+    return data if isinstance(data, dict) else {}
 
 
 def list_seasons(sid):
     data = series_info(sid)
-    info = data.get('info') or {}
-    eps = data.get('episodes') or {}
-    if isinstance(eps, list):
-        grouped = {}
-        for e in eps:
-            grouped.setdefault(str(e.get('season') or 1), []).append(e)
-        eps = grouped
-    covers = {str(s.get('season_number')): s.get('cover_big') or s.get('cover') for s in data.get('seasons') or []}
+    info = data.get('info') if isinstance(data.get('info'), dict) else {}
+    eps = episodes_by_season(data)
+    if not eps:
+        note('Je provider geeft (nog) geen afleveringen voor deze serie.')
+        return end()
+    covers = {str(s.get('season_number')): s.get('cover_big') or s.get('cover')
+              for s in data.get('seasons') or [] if isinstance(s, dict)}
     show = info.get('name') or ''
     fanart = first(info.get('backdrop_path')) or FANART
     meta = tmdb_meta('tv', info.get('tmdb')) or {}
@@ -1299,12 +1345,8 @@ def list_seasons(sid):
 
 def list_episodes(sid, season):
     data = series_info(sid)
-    info = data.get('info') or {}
-    eps = data.get('episodes') or {}
-    if isinstance(eps, list):
-        lst = [e for e in eps if str(e.get('season') or 1) == str(season)]
-    else:
-        lst = eps.get(str(season)) or []
+    info = data.get('info') if isinstance(data.get('info'), dict) else {}
+    lst = episodes_by_season(data).get(str(season)) or []
     show = info.get('name') or ''
     fanart = first(info.get('backdrop_path')) or FANART
     meta = tmdb_meta('tv', info.get('tmdb')) or {}
@@ -1312,7 +1354,7 @@ def list_episodes(sid, season):
     fanart = meta.get('fanart') or fanart
     show = meta.get('title') or show
     for e in lst:
-        ei = e.get('info') or {}
+        ei = e.get('info') if isinstance(e.get('info'), dict) else {}
         num = e.get('episode_num') or 0
         te = tseason.get(str(int(num)) if str(num).isdigit() else str(num)) or {}
         title = e.get('title') or 'Aflevering %s' % num
@@ -1346,15 +1388,29 @@ def list_episodes(sid, season):
 # Afspelen
 # ---------------------------------------------------------------------------
 def episodes_by_season(data):
+    """Afleveringen per seizoen; bestand tegen de verschillende manieren waarop providers dit aanleveren."""
+    if not isinstance(data, dict):
+        return {}
     eps = data.get('episodes') or {}
-    if isinstance(eps, list):
-        grouped = {}
+    flat = []
+    if isinstance(eps, dict):
+        for k, v in eps.items():
+            items = v.values() if isinstance(v, dict) else (v if isinstance(v, list) else [])
+            for e in items:
+                if isinstance(e, dict):
+                    e.setdefault('season', k)
+                    flat.append(e)
+    elif isinstance(eps, list):
         for e in eps:
-            grouped.setdefault(str(e.get('season') or 1), []).append(e)
-        eps = grouped
+            if isinstance(e, dict):
+                flat.append(e)
+            elif isinstance(e, list):
+                flat.extend(x for x in e if isinstance(x, dict))
     out = {}
-    for k, lst in eps.items():
-        out[str(k)] = sorted(lst, key=lambda e: int(e.get('episode_num') or 0) if str(e.get('episode_num') or 0).isdigit() else 0)
+    for e in flat:
+        out.setdefault(str(e.get('season') or 1), []).append(e)
+    for k in out:
+        out[k].sort(key=lambda e: int(e.get('episode_num') or 0) if str(e.get('episode_num') or 0).isdigit() else 0)
     return out
 
 
@@ -2091,12 +2147,11 @@ def _video_db():
 
 
 def lib_register(folder, content):
-    """Meldt een map aan in Kodi als Films/Series met de TMDb-scraper (zoals 'Inhoud instellen' in Kodi)."""
+    """Meldt een map aan in Kodi als Films/Series. Xstraem schrijft zelf volledige .nfo-bestanden, dus Kodi gebruikt
+    'Alleen lokale informatie' en hoeft niets meer op te zoeken: duizenden keren sneller."""
     import sqlite3
     p = folder.rstrip('/\\') + os.sep
-    lang = 'nl-NL' if (xbmc.getLanguage(xbmc.ISO_639_1) or '').lower().startswith('nl') else 'en-US'
-    scraper = 'metadata.themoviedb.org.python' if content == 'movies' else 'metadata.tvshows.themoviedb.org.python'
-    settings = '<settings version="2"><setting id="language">%s</setting></settings>' % lang
+    scraper = 'metadata.local'
     rec, folders = (2147483647, 1) if content == 'movies' else (0, 0)
     db = _video_db()
     if db:
@@ -2106,11 +2161,11 @@ def lib_register(folder, content):
             if row:
                 con.execute('UPDATE path SET strContent=?, strScraper=?, scanRecursive=?, useFolderNames=?, '
                             'strSettings=?, noUpdate=0, exclude=0 WHERE idPath=?',
-                            (content, scraper, rec, folders, settings, row[0]))
+                            (content, scraper, rec, folders, '', row[0]))
             else:
                 con.execute('INSERT INTO path (strPath, strContent, strScraper, scanRecursive, useFolderNames, '
                             'strSettings, noUpdate, exclude, allAudio, dateAdded) VALUES (?,?,?,?,?,?,0,0,0,?)',
-                            (p, content, scraper, rec, folders, settings,
+                            (p, content, scraper, rec, folders, '',
                              datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')))
             con.commit()
         finally:
@@ -2167,21 +2222,148 @@ def lib_remove_under(prefixes):
     return n
 
 
+# ----------------------------------------------------------------- volledige .nfo-bestanden schrijven
+from xml.sax.saxutils import escape as _x
+
+
+def _tag(name, value, attrs=''):
+    if value in (None, '', [], 0, 0.0):
+        return ''
+    return '  <%s%s>%s</%s>\n' % (name, attrs, _x(str(value)), name)
+
+
+def _nfo_common(m, d):
+    """Gedeelde velden voor film en serie uit TMDb (m) en providerinfo (d)."""
+    out = ''
+    rating, votes = m.get('rating') or d.get('rating') or 0, m.get('votes') or 0
+    if rating:
+        out += ('  <ratings>\n    <rating name="themoviedb" max="10" default="true">\n      <value>%.1f</value>\n'
+                '      <votes>%d</votes>\n    </rating>\n  </ratings>\n' % (float(rating), int(votes or 0)))
+    out += _tag('plot', m.get('plot') or d.get('plot'))
+    out += _tag('tagline', m.get('tagline'))
+    out += _tag('mpaa', m.get('mpaa'))
+    for g in m.get('genres') or d.get('genres') or []:
+        out += _tag('genre', g)
+    for c in m.get('countries') or []:
+        out += _tag('country', c)
+    for s in m.get('studios') or []:
+        out += _tag('studio', s)
+    for x in m.get('directors') or d.get('directors') or []:
+        out += _tag('director', x)
+    for x in m.get('writers') or []:
+        out += _tag('credits', x)
+    out += _tag('premiered', m.get('premiered'))
+    out += _tag('year', m.get('year') or d.get('year'))
+    if m.get('tmdb'):
+        out += '  <uniqueid type="tmdb" default="true">%s</uniqueid>\n' % _x(str(m['tmdb']))
+    if m.get('imdb'):
+        out += '  <uniqueid type="imdb">%s</uniqueid>\n' % _x(m['imdb'])
+    for aspect, key in (('poster', 'poster'), ('clearlogo', 'clearlogo'), ('landscape', 'landscape')):
+        url = m.get(key) or (d.get('poster') if key == 'poster' else '')
+        if url:
+            out += '  <thumb aspect="%s">%s</thumb>\n' % (aspect, _x(url))
+    if m.get('fanart'):
+        out += '  <fanart>\n    <thumb>%s</thumb>\n  </fanart>\n' % _x(m['fanart'])
+    for i, a in enumerate((m.get('cast') or [])[:20]):
+        out += '  <actor>\n    <name>%s</name>\n    <role>%s</role>\n    <order>%d</order>\n%s  </actor>\n' % (
+            _x(a.get('name', '')), _x(a.get('role', '')), i,
+            ('    <thumb>%s</thumb>\n' % _x(a['thumb'])) if a.get('thumb') else '')
+    return out
+
+
+def _movie_nfo(title, year, m, s):
+    m = m or {}
+    d = {'poster': s.get('stream_icon'), 'rating': to_float(s.get('rating')), 'year': year}
+    out = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<movie>\n'
+    out += _tag('title', m.get('title') or title) + _tag('originaltitle', m.get('originaltitle'))
+    out += _tag('runtime', m.get('runtime'))
+    out += _nfo_common(m, d)
+    if m.get('trailer'):
+        out += _tag('trailer', yt_trailer(m['trailer']))
+    return out + '</movie>\n'
+
+
+def _show_nfo(title, year, m, s):
+    m = m or {}
+    d = {'poster': s.get('cover'), 'rating': to_float(s.get('rating')), 'year': year, 'plot': s.get('plot'),
+         'genres': [g.strip() for g in (s.get('genre') or '').split(',') if g.strip()]}
+    out = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<tvshow>\n'
+    out += _tag('title', m.get('title') or title) + _tag('originaltitle', m.get('originaltitle'))
+    out += _nfo_common(m, d)
+    for sn, url in sorted((m.get('seasons') or {}).items()):
+        if url:
+            out += '  <thumb aspect="poster" type="season" season="%s">%s</thumb>\n' % (_x(str(sn)), _x(url))
+    return out + '</tvshow>\n'
+
+
+def _episode_nfo(show, sn, en, e, te):
+    ei = e.get('info') or {}
+    if not isinstance(ei, dict):
+        ei = {}
+    title = re.sub(r'^.*?S\d+\s*E\d+\s*-?\s*', '', e.get('title') or '') or ''
+    if te.get('title') and (not title or re.match(r'^(aflevering|episode)\s*\d+$', title, re.I)):
+        title = te['title']
+    out = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<episodedetails>\n'
+    out += _tag('title', title or 'Aflevering %d' % en) + _tag('showtitle', show)
+    out += '  <season>%d</season>\n  <episode>%d</episode>\n' % (sn, en)
+    out += _tag('plot', te.get('plot') or ei.get('plot'))
+    out += _tag('aired', te.get('aired'))
+    runtime = int(te.get('runtime') or 0) or int(int(ei.get('duration_secs') or 0) / 60)
+    out += _tag('runtime', runtime)
+    rating = to_float(te.get('rating')) or to_float(ei.get('rating'))
+    if rating:
+        out += ('  <ratings>\n    <rating name="themoviedb" max="10" default="true">\n      <value>%.1f</value>\n'
+                '    </rating>\n  </ratings>\n' % rating)
+    for x in te.get('directors') or []:
+        out += _tag('director', x)
+    for x in te.get('writers') or []:
+        out += _tag('credits', x)
+    thumb = te.get('thumb') or ei.get('movie_image')
+    if thumb:
+        out += '  <thumb>%s</thumb>\n' % _x(thumb)
+    for i, a in enumerate((te.get('cast') or [])[:10]):
+        out += '  <actor>\n    <name>%s</name>\n    <role>%s</role>\n    <order>%d</order>\n%s  </actor>\n' % (
+            _x(a.get('name', '')), _x(a.get('role', '')), i,
+            ('    <thumb>%s</thumb>\n' % _x(a['thumb'])) if a.get('thumb') else '')
+    return out + '</episodedetails>\n'
+
+
+# ----------------------------------------------------------------- menu en synchronisatie
+LIB_LOCK = 'xstraem.library.busy'
+
+
 def library_menu():
-    data = _load('library.json', {})
     last = _load('library_status.json', {})
+    busy = xbmcgui.Window(10000).getProperty(LIB_LOCK)
+    if busy:
+        note('Bezig: %s (zie het balkje rechtsboven)' % busy)
+    add('[B]Alles automatisch: films en series in de Kodi-bibliotheek[/B]', build_url(action='library_auto'),
+        folder=False, playable=False, icon='DefaultVideoPlaylists.png')
     for kind, label in (('vod', 'Films'), ('series', 'Series')):
         st = last.get(kind) or {}
         info = ('  [COLOR %s](%s titels, bijgewerkt %s)[/COLOR]' % (DIM, st.get('count'), st.get('when'))) if st else ''
-        add('%s in Kodi-bibliotheek zetten / kiezen%s' % (label, info), build_url(action='library_sync', kind=kind),
+        add('%s: categorieen kiezen%s' % (label, info), build_url(action='library_sync', kind=kind),
             folder=False, playable=False, icon='DefaultMovies.png' if kind == 'vod' else 'DefaultTVShows.png')
     add('Bibliotheek nu bijwerken (nieuwe titels erbij, verdwenen eruit)', build_url(action='library_update'),
         folder=False, playable=False, icon='DefaultAddonService.png')
     add('Bibliotheek weghalen uit Kodi', build_url(action='library_clear'), folder=False, playable=False,
         icon='DefaultIconError.png')
-    note('Tip: films en series staan daarna in het Kodi-hoofdmenu onder Films en Series. Kodi haalt zelf posters, '
-         'beschrijvingen en cast op (dat kan bij veel titels even duren).')
+    note('Alles gebeurt op de achtergrond: je kunt gewoon verder kijken. Daarna dagelijks automatisch bijgewerkt.')
     end(cache=False)
+
+
+def _default_lib_cats(kind):
+    first = COUNTRIES[0] if COUNTRIES else ''
+    return [c for c in my_categories(kind) if not c['adult'] and c['country'] == first]
+
+
+def library_auto():
+    """Eén klik: standaardcategorieen van je hoofdland (of je eerdere keuze) voor films en series, op de achtergrond."""
+    for kind in ('vod', 'series'):
+        if _lib_choice(kind) is None:
+            _lib_save_choice(kind, [c['id'] for c in _default_lib_cats(kind)])
+    notify('Bibliotheek wordt op de achtergrond gevuld. Je kunt gewoon verder kijken.', 6000)
+    library_update(auto=True)
 
 
 def library_sync(kind, auto=False):
@@ -2208,61 +2390,95 @@ def library_sync(kind, auto=False):
             return
         cats = [cats[i] for i in chosen]
         _lib_save_choice(kind, [c['id'] for c in cats])
-    if kind == 'vod':
-        n, removed = _sync_movies(cats, auto)
-    else:
-        n, removed = _sync_series(cats, auto)
-    status = _load('library_status.json', {})
-    status[kind] = {'count': n, 'when': datetime.datetime.now().strftime('%d-%m %H:%M')}
-    _save('library_status.json', status)
-    folder = LIB_MOVIES if kind == 'vod' else LIB_SHOWS
-    lib_register(folder, 'movies' if kind == 'vod' else 'tvshows')
-    if removed:
-        lib_remove_under(removed)
-    xbmc.executebuiltin('UpdateLibrary(video,%s)' % (folder.rstrip('/\\') + os.sep))
+        notify('Wordt op de achtergrond klaargezet. Je kunt gewoon verder kijken.', 5000)
+    win = xbmcgui.Window(10000)
+    if win.getProperty(LIB_LOCK):
+        if not auto:
+            notify('De bibliotheek wordt al bijgewerkt (%s)' % win.getProperty(LIB_LOCK))
+        return
+    win.setProperty(LIB_LOCK, 'films' if kind == 'vod' else 'series')
+    try:
+        if kind == 'vod':
+            n, removed = _sync_movies(cats)
+        else:
+            n, removed = _sync_series(cats)
+        status = _load('library_status.json', {})
+        status[kind] = {'count': n, 'when': datetime.datetime.now().strftime('%d-%m %H:%M')}
+        _save('library_status.json', status)
+        folder = LIB_MOVIES if kind == 'vod' else LIB_SHOWS
+        lib_register(folder, 'movies' if kind == 'vod' else 'tvshows')
+        if removed:
+            lib_remove_under(removed)
+        _wait_for_scan()
+        xbmc.executebuiltin('UpdateLibrary(video,%s,false)' % (folder.rstrip('/\\') + os.sep))
+        log('bibliotheek %s: Kodi leest %d titels in' % (kind, n))
+    finally:
+        win.clearProperty(LIB_LOCK)
     if not auto:
-        notify('%d %s in de bibliotheek. Kodi werkt de bibliotheek nu bij...' % (n, 'films' if kind == 'vod' else 'series'), 6000)
-        xbmc.executebuiltin('Container.Refresh')
+        notify('%d %s klaar. Kodi zet ze nu in de bibliotheek...' % (n, 'films' if kind == 'vod' else 'series'), 6000)
 
 
-def _progress(auto, title):
-    if auto:
-        bar = xbmcgui.DialogProgressBG()
-        bar.create('Xstraem', title)
-        return bar, lambda: False, lambda p, m: bar.update(p, 'Xstraem', m)
-    dlg = xbmcgui.DialogProgress()
-    dlg.create('Xstraem', title)
-    return dlg, dlg.iscanceled, lambda p, m: dlg.update(p, m)
+def _wait_for_scan(max_wait=600):
+    """Niet een nieuwe scan starten terwijl Kodi nog bezig is (anders wordt de vorige afgebroken)."""
+    mon, t = xbmc.Monitor(), time.time()
+    while xbmc.getCondVisibility('Library.IsScanningVideo') and time.time() - t < max_wait:
+        if mon.waitForAbort(2):
+            return
 
 
-def _sync_movies(cats, auto):
+class _BG(object):
+    def __init__(self, title):
+        self.bar = xbmcgui.DialogProgressBG()
+        self.bar.create('Xstraem bibliotheek', title)
+        self.last = 0
+
+    def update(self, done, total, msg):
+        if time.time() - self.last > 1 or done == total:
+            self.last = time.time()
+            self.bar.update(int(done * 100 / max(1, total)), 'Xstraem bibliotheek', msg)
+
+    def close(self):
+        self.bar.close()
+
+
+def _strm_url(**kw):
+    return BASE.rstrip('?') + '?' + urllib.parse.urlencode({k: v for k, v in kw.items() if v not in (None, '')})
+
+
+def _sync_movies(cats):
     os.makedirs(LIB_MOVIES, exist_ok=True)
     items = streams_in_many('vod', cats) if cats else []
-    bar, cancelled, update = _progress(auto, 'Films voor de bibliotheek klaarzetten...')
-    keep, written = set(), 0
+    uniq, seen = [], set()
+    for s in items:
+        title, year = lib_title(s.get('name'))
+        folder_name = '%s (%s)' % (title, year) if year else title
+        if folder_name.lower() not in seen:
+            seen.add(folder_name.lower())
+            uniq.append((folder_name, title, year, s))
+    bar = _BG('Films: info ophalen...')
+    keep, written, done = set(), [0], [0]
+
+    def one(entry):
+        folder_name, title, year, s = entry
+        m = tmdb_meta('movie', s.get('tmdb'))  # 30 dagen bewaard: alleen nieuwe films kosten tijd
+        d = os.path.join(LIB_MOVIES, folder_name)
+        os.makedirs(d, exist_ok=True)
+        written[0] += _write_if_changed(os.path.join(d, folder_name + '.strm'), _strm_url(
+            action='play', kind='vod', id=s.get('stream_id'), ext=s.get('container_extension') or 'mp4',
+            u=s.get('_url')))
+        written[0] += _write_if_changed(os.path.join(d, folder_name + '.nfo'), _movie_nfo(title, year, m, s))
+        keep.add(folder_name.lower())
+
+    def safe(entry):
+        try:
+            one(entry)
+        except Exception as e:
+            log('bibliotheek: film overgeslagen (%s): %s' % (entry[0], e))
+        done[0] += 1
+        bar.update(done[0], len(uniq), 'Films: %d van %d' % (done[0], len(uniq)))
+
     try:
-        for i, s in enumerate(items):
-            title, year = lib_title(s.get('name'))
-            folder_name = '%s (%s)' % (title, year) if year else title
-            if folder_name.lower() in keep:
-                continue
-            try:
-                d = os.path.join(LIB_MOVIES, folder_name)
-                os.makedirs(d, exist_ok=True)
-                url = BASE.rstrip('?') + '?' + urllib.parse.urlencode({k: v for k, v in (
-                    ('action', 'play'), ('kind', 'vod'), ('id', s.get('stream_id')),
-                    ('ext', s.get('container_extension') or 'mp4'), ('u', s.get('_url'))) if v})
-                written += _write_if_changed(os.path.join(d, folder_name + '.strm'), url)
-                tmdb = str(s.get('tmdb') or '').strip()
-                if tmdb.isdigit():
-                    _write_if_changed(os.path.join(d, folder_name + '.nfo'), 'https://www.themoviedb.org/movie/%s\n' % tmdb)
-                keep.add(folder_name.lower())
-            except Exception as e:
-                log('bibliotheek: film overgeslagen (%s): %s' % (folder_name, e))
-            if i % 200 == 0:
-                if cancelled():
-                    break
-                update(int(i * 100 / max(1, len(items))), '%d van %d films  (%s)' % (i, len(items), title))
+        pmap(safe, uniq, workers=10)  # TMDb, niet je provider: veilig om meer tegelijk te doen
     finally:
         bar.close()
     removed = []
@@ -2270,7 +2486,7 @@ def _sync_movies(cats, auto):
         if name.lower() not in keep:
             _rmtree(os.path.join(LIB_MOVIES, name))
             removed.append(os.path.join(LIB_MOVIES, name))
-    log('bibliotheek films: %d (nieuw/gewijzigd %d, verwijderd %d)' % (len(keep), written, len(removed)))
+    log('bibliotheek films: %d (nieuw/gewijzigd %d bestanden, verwijderd %d)' % (len(keep), written[0], len(removed)))
     return len(keep), removed
 
 
@@ -2279,7 +2495,7 @@ def _rmtree(p):
     shutil.rmtree(p, ignore_errors=True)
 
 
-def _sync_series(cats, auto):
+def _sync_series(cats):
     os.makedirs(LIB_SHOWS, exist_ok=True)
     shows = streams_in_many('series', cats) if cats else []
     uniq, seen = [], set()
@@ -2288,76 +2504,83 @@ def _sync_series(cats, auto):
         key = '%s (%s)' % (title, year) if year else title
         if key.lower() not in seen:
             seen.add(key.lower())
-            uniq.append((key, s))
-    if not auto and len(uniq) > 1500 and not xbmcgui.Dialog().yesno(
-            'Bibliotheek', '%d series gekozen. Voor elke serie worden de afleveringen opgehaald; dat kan lang duren '
-                           '(je provider wordt rustig benaderd).\n\nDoorgaan?' % len(uniq)):
-        return 0, 0
-    bar, cancelled, update = _progress(auto, 'Series en afleveringen klaarzetten...')
-    keep = set()
-    done = [0]
+            uniq.append((key, title, year, s))
+    bar = _BG('Series: afleveringen en info ophalen...')
+    keep, done, failed = set(), [0], [0]
+    old = set(x.lower() for x in os.listdir(LIB_SHOWS))
 
     def one(entry):
-        key, s = entry
-        if cancelled():
-            return
-        info = series_info(s.get('series_id'))
-        seasons = episodes_by_season(info) if info else {}
+        key, title, year, s = entry
+        # alleen opnieuw vragen als de provider meldt dat de serie veranderd is
+        info = series_info(s.get('series_id'), version=s.get('last_modified') or s.get('last_modified_at') or '')
+        seasons = episodes_by_season(info)
         if not seasons:
+            if key.lower() in old:
+                keep.add(key.lower())  # tijdelijke fout: bestaande serie niet weggooien
             return
+        m = tmdb_meta('tv', s.get('tmdb')) or {}
         d = os.path.join(LIB_SHOWS, key)
         os.makedirs(d, exist_ok=True)
-        tmdb = str(s.get('tmdb') or '').strip()
-        if tmdb.isdigit():
-            _write_if_changed(os.path.join(d, 'tvshow.nfo'), 'https://www.themoviedb.org/tv/%s\n' % tmdb)
+        _write_if_changed(os.path.join(d, 'tvshow.nfo'), _show_nfo(title, year, m, s))
         wanted = {'tvshow.nfo'}
+        show_name = m.get('title') or title
         for season, eps in seasons.items():
             sn = int(season) if str(season).isdigit() else 1
+            tseason = tmdb_season(m.get('tmdb'), sn) if m.get('tmdb') else {}
             sd = 'Season %02d' % sn
             os.makedirs(os.path.join(d, sd), exist_ok=True)
             wanted.add(sd)
             for e in eps:
                 en = int(e.get('episode_num') or 0) if str(e.get('episode_num') or 0).isdigit() else 0
-                fn = '%s S%02dE%02d.strm' % (key, sn, en)
-                url = BASE.rstrip('?') + '?' + urllib.parse.urlencode({
-                    'action': 'play', 'kind': 'series', 'id': e.get('id'), 'ext': e.get('container_extension') or 'mkv',
-                    'series': s.get('series_id'), 's': sn, 'e': en})
-                _write_if_changed(os.path.join(d, sd, fn), url)
-                wanted.add(os.path.join(sd, fn))
+                base_fn = '%s S%02dE%02d' % (key, sn, en)
+                _write_if_changed(os.path.join(d, sd, base_fn + '.strm'), _strm_url(
+                    action='play', kind='series', id=e.get('id'), ext=e.get('container_extension') or 'mkv',
+                    series=s.get('series_id'), s=sn, e=en))
+                _write_if_changed(os.path.join(d, sd, base_fn + '.nfo'),
+                                  _episode_nfo(show_name, sn, en, e, tseason.get(str(en)) or {}))
+                wanted.add(os.path.join(sd, base_fn + '.strm'))
+                wanted.add(os.path.join(sd, base_fn + '.nfo'))
         for sd in [x for x in os.listdir(d) if x.startswith('Season ')]:
             for fn in os.listdir(os.path.join(d, sd)):
                 if os.path.join(sd, fn) not in wanted:
                     os.remove(os.path.join(d, sd, fn))
         keep.add(key.lower())
-        done[0] += 1
-        if done[0] % 10 == 0:
-            update(int(done[0] * 100 / max(1, len(uniq))), '%d van %d series  (%s)' % (done[0], len(uniq), key))
 
-    def safe_one(entry):
+    def safe(entry):
         try:
             one(entry)
         except Exception as e:
+            failed[0] += 1
+            if entry[0].lower() in old:
+                keep.add(entry[0].lower())
             log('bibliotheek: serie overgeslagen (%s): %s' % (entry[0], e))
+        done[0] += 1
+        bar.update(done[0], len(uniq), 'Series: %d van %d' % (done[0], len(uniq)))
 
     try:
-        pmap(safe_one, uniq, workers=3)
+        pmap(safe, uniq, workers=5)  # je provider: rustig aan, zodat je niet geblokkeerd wordt
     finally:
         bar.close()
     removed = []
-    if not cancelled():
-        for name in os.listdir(LIB_SHOWS):
-            if name.lower() not in keep:
-                _rmtree(os.path.join(LIB_SHOWS, name))
-                removed.append(os.path.join(LIB_SHOWS, name))
-    log('bibliotheek series: %d (verwijderd %d)' % (len(keep), len(removed)))
+    for name in os.listdir(LIB_SHOWS):
+        if name.lower() not in keep:
+            _rmtree(os.path.join(LIB_SHOWS, name))
+            removed.append(os.path.join(LIB_SHOWS, name))
+    log('bibliotheek series: %d (overgeslagen %d, verwijderd %d)' % (len(keep), failed[0], len(removed)))
     return len(keep), removed
 
 
 def library_update(auto=False):
     _write_if_changed(os.path.join(PROFILE, 'library_last'), str(int(time.time())))
+    flag = os.path.join(PROFILE, 'library_running')
+    _write_if_changed(flag, str(int(time.time())))  # blijft staan als Kodi tussentijds wordt afgesloten
     for kind in ('vod', 'series'):
         if _lib_choice(kind) is not None:
             library_sync(kind, auto=True)
+    try:
+        os.remove(flag)
+    except OSError:
+        pass
     if not auto:
         notify('Bibliotheek bijgewerkt')
 
@@ -2572,6 +2795,8 @@ def router():
             notify('Download wordt gestopt...')
         elif a == 'download_delete':
             download_delete(p.get('f'))
+        elif a == 'prefetch':
+            prefetch(p.get('kind'), p.get('ids'), p.get('back'))
         elif a == 'tmdb_play':
             tmdb_play(p)
         elif a == 'tmdbh_install':
@@ -2580,6 +2805,8 @@ def router():
             widgets_menu()
         elif a == 'library':
             library_menu()
+        elif a == 'library_auto':
+            library_auto()
         elif a == 'library_sync':
             library_sync(kind, auto=p.get('auto') == '1')
         elif a == 'library_update':

@@ -201,6 +201,8 @@ def library_due():
     prof = xbmcvfs.translatePath(addon.getAddonInfo('profile'))
     if not os.path.exists(os.path.join(prof, 'library.json')):
         return False
+    if os.path.exists(os.path.join(prof, 'library_running')):
+        return True  # vorige keer onderbroken (Kodi afgesloten): nu afmaken
     try:
         with open(os.path.join(prof, 'library_last')) as f:
             last = int(f.read().strip() or 0)
@@ -230,7 +232,7 @@ if __name__ == '__main__':
         if monitor.waitForAbort(60):
             break
         try:
-            if time.time() - started > 300 and library_due():
+            if time.time() - started > 120 and library_due():
                 log('dagelijkse bibliotheek-update')
                 xbmc.executebuiltin('RunPlugin(plugin://%s/?action=library_update&auto=1)' % ADDON_ID)
                 started = time.time()
