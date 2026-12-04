@@ -73,6 +73,10 @@ msgctxt "#32017"
 msgid "Update Kodi library daily"
 msgstr ""
 
+msgctxt "#32018"
+msgid "Reconnect channels automatically"
+msgstr ""
+
 msgctxt "#32020"
 msgid "Advanced"
 msgstr ""
@@ -127,6 +131,10 @@ msgstr ""
 
 msgctxt "#32117"
 msgid "New movies/series are added, removed ones disappear"
+msgstr ""
+
+msgctxt "#32118"
+msgid "Keeps live TV running when the stream stutters or drops"
 msgstr ""
 
 msgctxt "#32125"

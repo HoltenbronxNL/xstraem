@@ -70,6 +70,11 @@
           <constraints><minimum>10</minimum><step>10</step><maximum>200</maximum></constraints>
           <control type="slider" format="integer"><popup>false</popup></control>
         </setting>
+        <setting id="proxy" type="boolean" label="32018" help="32118">
+          <level>0</level>
+          <default>true</default>
+          <control type="toggle"/>
+        </setting>
         <setting id="timeshift" type="boolean" label="32015" help="32115">
           <level>0</level>
           <default>true</default>

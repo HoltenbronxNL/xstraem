@@ -109,6 +109,7 @@ CACHE_TTL = max(1, setting_int('cache_hours', 12)) * 3600
 EPG_IN_LIST = setting_bool('epg_in_list', True)
 LIVE_TS = setting_bool('live_ts', False)
 TIMESHIFT = setting_bool('timeshift', True)
+PROXY = setting_bool('proxy', True)
 HIDE_ADULT = setting_bool('hide_adult', True)
 ADULT_PIN = setting('adult_pin').strip()
 TMDB_KEY = setting('tmdb_key').strip() or 'f090bb54758cabf231fb605d3e3e0468'
@@ -295,13 +296,28 @@ def country_label(code):
     return COUNTRY_NAMES.get(code, code or 'Internationaal')
 
 
+_TRAILER_PLAYER = []
+
+
+def trailer_player():
+    """Kies welke add-on trailers afspeelt: de officiele YouTube-add-on, of TMDbM Trailers (YouTube zonder extra's)."""
+    if not _TRAILER_PLAYER:
+        if xbmc.getCondVisibility('System.HasAddon(plugin.video.youtube)'):
+            _TRAILER_PLAYER.append('plugin://plugin.video.youtube/play/?video_id=%s')
+        elif xbmc.getCondVisibility('System.HasAddon(tmdbm.trailers)'):
+            _TRAILER_PLAYER.append('plugin://tmdbm.trailers/play?video_id=%s')
+        else:
+            _TRAILER_PLAYER.append('plugin://plugin.video.youtube/play/?video_id=%s')
+    return _TRAILER_PLAYER[0]
+
+
 def yt_trailer(t):
     t = (t or '').strip()
     if not t:
         return ''
-    m = re.search(r'(?:v=|youtu\.be/|embed/)([\w-]{11})', t)
+    m = re.search(r'(?:v=|youtu\.be/|embed/|video_id=)([\w-]{11})', t)
     vid = m.group(1) if m else (t if re.match(r'^[\w-]{11}$', t) else '')
-    return 'plugin://plugin.video.youtube/play/?video_id=%s' % vid if vid else ''
+    return trailer_player() % vid if vid else ''
 
 
 # ---------------------------------------------------------------------------
@@ -938,7 +954,7 @@ def apply_meta(d, art, m):
     if not d.get('duration') and m.get('runtime'):
         d['duration'] = int(m['runtime']) * 60
     if not d.get('trailer') and m.get('trailer'):
-        d['trailer'] = m['trailer']
+        d['trailer'] = yt_trailer(m['trailer'])
     d['uniqueids'] = {'tmdb': m.get('tmdb'), 'imdb': m.get('imdb')}
 
 
@@ -1369,11 +1385,14 @@ def ffmpegdirect_ok():
 def do_play(p):
     kind, iid, ext = p.get('kind'), p.get('id'), p.get('ext') or ''
     use_ts_shift = kind == 'live' and TIMESHIFT and ffmpegdirect_ok()
+    proxy_base = xbmcgui.Window(10000).getProperty('xstraem.proxy') if (kind == 'live' and PROXY) else ''
     if p.get('u'):
         url = p['u']
         use_ts_shift = use_ts_shift and url.endswith('.ts')
+        if not url.split('?')[0].endswith('.ts'):
+            proxy_base = ''
     elif kind == 'live':
-        url = live_stream_url(iid, force_ts=use_ts_shift)
+        url = live_stream_url(iid, force_ts=use_ts_shift or bool(proxy_base))
     elif kind == 'vod':
         url = '%s/movie/%s/%s/%s.%s' % (SERVER, USER, PASS, iid, ext or 'mp4')
     else:
@@ -1411,16 +1430,20 @@ def do_play(p):
                          'episode': int(num) if str(num).isdigit() else 0,
                          'plot': ei.get('plot') or '', 'thumb': ei.get('movie_image') or icon,
                          'runtime': int(ei.get('duration_secs') or 0)}}))
+    if proxy_base:
+        url = '%s/stream?u=%s' % (proxy_base, urllib.parse.quote(url, safe=''))
     li = xbmcgui.ListItem(name, path=url, offscreen=True)
     li.setContentLookup(False)
+    if proxy_base:
+        li.setMimeType('video/mp2t')
     if use_ts_shift:
         li.setProperty('inputstream', 'inputstream.ffmpegdirect')
         li.setProperty('inputstream.ffmpegdirect.is_realtime_stream', 'true')
         li.setProperty('inputstream.ffmpegdirect.stream_mode', 'timeshift')
         li.setProperty('inputstream.ffmpegdirect.open_mode', 'ffmpeg')
-    if url.endswith('.m3u8'):
+    if not proxy_base and url.endswith('.m3u8'):
         li.setMimeType('application/vnd.apple.mpegurl')
-    elif url.endswith('.ts'):
+    elif not proxy_base and url.endswith('.ts'):
         li.setMimeType('video/mp2t')
     xbmcplugin.setResolvedUrl(HANDLE, True, li)
 
@@ -1434,6 +1457,9 @@ def play_catchup(p):
 
 
 def play_trailer(url):
+    if 'tmdbm.trailers' in url and xbmc.getCondVisibility('System.HasAddon(tmdbm.trailers)'):
+        xbmc.executebuiltin('PlayMedia(%s)' % url)
+        return
     if not xbmc.getCondVisibility('System.HasAddon(plugin.video.youtube)'):
         if xbmcgui.Dialog().yesno('Trailer', 'Voor trailers is de YouTube-add-on nodig.\nNu installeren?'):
             xbmc.executebuiltin('InstallAddon(plugin.video.youtube)', True)
@@ -1711,6 +1737,17 @@ def pvr_setup():
     with open(inst, 'w', encoding='utf-8') as f:
         f.write(text)
     xbmc.executebuiltin('EnableAddon(pvr.iptvsimple)')
+    if xbmc.getCondVisibility('System.HasAddon(plugin.video.playlistbrowser)'):
+        try:  # ook de Diggz TV Guide (rasterweergave) vullen, als bron 1 nog vrij is of al van Xstraem is
+            guide = xbmcaddon.Addon('plugin.video.playlistbrowser')
+            if guide.getSetting('SRC1_M3U_URL') in ('', m3u_path):
+                guide.setSetting('SRC1_NAME', 'Xstraem')
+                guide.setSetting('SRC1_M3U_URL', m3u_path)
+                if kept:
+                    guide.setSetting('SRC1_EPG_XML_URL', epg_path)
+                log('Diggz TV Guide gekoppeld')
+        except Exception as e:
+            log('Diggz TV Guide: %s' % e)
     prog.close()
     if xbmcgui.Dialog().yesno('TV-gids klaar',
                               '%d zenders en %d programma\'s staan klaar.\n\nKodi moet herstarten om de TV-gids te laden. '

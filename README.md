@@ -8,7 +8,7 @@ Werkt met Xtream Codes en M3U-afspeellijsten. Inclusief een webspeler voor in de
 
 <p align="center">
   <img src="https://img.shields.io/badge/Kodi-20%20%7C%2021-17B2E7?style=for-the-badge&logo=kodi&logoColor=white">
-  <img src="https://img.shields.io/badge/versie-3.5.0-6FA8FF?style=for-the-badge">
+  <img src="https://img.shields.io/badge/versie-3.6.0-6FA8FF?style=for-the-badge">
   <img src="https://img.shields.io/badge/licentie-MIT-green?style=for-the-badge">
   <img src="https://img.shields.io/badge/taal-Nederlands-orange?style=for-the-badge">
 </p>
@@ -43,6 +43,7 @@ Werkt met Xtream Codes en M3U-afspeellijsten. Inclusief een webspeler voor in de
 - **Wat er nu speelt, direct in de lijst**, met voortgang: `NPO 1 HD   Boer zoekt vrouw (45%)`. In het infovak staat ook wat er straks komt.
 - **Programmagids** per zender, met de beschrijving van elk programma.
 - **Live TV pauzeren en terugspoelen** (timeshift).
+- **Zenders verbinden automatisch opnieuw** als de stream hapert of wegvalt: je ziet hooguit een korte hapering, in plaats van een zwart scherm. Xstraem sluit eerst de oude verbinding, zodat je bij een abonnement met 1 verbinding geen foutmelding krijgt.
 - **[R]-label** bij zenders waarop je kunt terugkijken.
 - **Live sport nu**: alleen sportzenders en PPV-kanalen waar nú echt een wedstrijd of evenement op staat, gesorteerd op tijd:
   `16:55  LIVE  Formule 1 Grand Prix van Qatar   Viaplay PPV 16`
@@ -112,7 +113,7 @@ Werkt op **Windows, Android / Android TV, Fire TV, Nvidia Shield, Linux, macOS e
 Klaar. Nieuwe versies komen voortaan automatisch binnen.
 
 ### Methode 2: los zip-bestand
-Download [`plugin.video.xstraem-3.5.0.zip`](https://holtenbronxnl.github.io/xstraem/kodi/plugin.video.xstraem/plugin.video.xstraem-3.5.0.zip) (of haal hem van de [Releases](https://github.com/HoltenbronxNL/xstraem/releases)-pagina), zet hem op je apparaat en kies in Kodi **Add-ons → Installeren vanuit zip-bestand**.
+Download [`plugin.video.xstraem-3.6.0.zip`](https://holtenbronxnl.github.io/xstraem/kodi/plugin.video.xstraem/plugin.video.xstraem-3.6.0.zip) (of haal hem van de [Releases](https://github.com/HoltenbronxNL/xstraem/releases)-pagina), zet hem op je apparaat en kies in Kodi **Add-ons → Installeren vanuit zip-bestand**.
 *Let op: met deze methode krijg je geen automatische updates.*
 
 ---
@@ -167,7 +168,7 @@ Xstraem
 | Serie | Volledige info · Trailer bekijken · Favoriet |
 | Aflevering | Volledige info · Downloaden |
 
-> Trailers spelen via de **YouTube**-add-on. Heb je die nog niet, dan biedt Xstraem hem automatisch aan.
+> Trailers spelen via de **YouTube**-add-on, of via **TMDbM Trailers** als je die hebt (die werkt zonder YouTube-add-on). Heb je geen van beide, dan biedt Xstraem de YouTube-add-on aan.
 
 ---
 
@@ -179,6 +180,8 @@ Met één klik staan je zenders in de officiële **TV**-sectie van Kodi, met vol
 2. Kies welke categorieën in de gids komen. Van je eerste land staan alle gewone zenders al aangevinkt, van de andere landen de hoofdcategorieën (algemeen, nieuws, sport, kids, documentaire, entertainment). PPV, radio en dubbele 4K-versies staan uit, zodat de gids snel blijft.
 3. Xstraem maakt de zenderlijst, downloadt de programmagids, houdt alleen jouw zenders over en stelt **PVR IPTV Simple Client** automatisch in (en installeert hem als dat nodig is).
 4. Kies **Ja** om Kodi te herstarten, en ga daarna in het Kodi-hoofdmenu naar **TV** → **Gids**.
+
+Heb je de **Diggz TV Guide Lite** (programmagids in rasterweergave)? Dan vult Xstraem die meteen ook met dezelfde zenders en gids.
 
 Wil je de gids verversen of andere categorieën kiezen? Voer *Kodi TV-gids koppelen* gewoon opnieuw uit.
 
@@ -239,6 +242,7 @@ Naast posters en achtergronden geeft Xstraem ook **titel-logo's** (clearlogo) en
 | Weergave | Landen | `NL,BE,DE,UK,EN,US` | Landcodes, komma-gescheiden. Het eerste land is je hoofdland |
 | Weergave | Nu/Straks in zenderlijst | aan | Uitzetten maakt de zenderlijsten iets sneller |
 | Weergave | Items per pagina | 40 | Films en series per pagina |
+| Weergave | Zenders automatisch opnieuw verbinden | aan | Houdt live TV draaiend als de stream hapert of wegvalt |
 | Weergave | Live TV pauzeren en terugspoelen | aan | Gebruikt InputStream FFmpeg Direct (standaard aanwezig in Kodi) |
 | Weergave | Automatisch volgende aflevering | aan | Via Up Next, of de eigen aftelling van 10 seconden |
 | Weergave | Live zenders afspelen als .ts | uit | Soms stabieler bij haperende zenders |
@@ -283,7 +287,7 @@ Meestal gaat het om een **4K/HEVC**-zender die je apparaat niet kan afspelen. Ki
 
 <details><summary><b>Zender hapert of stopt</b></summary>
 
-Zet *Instellingen → Weergave → Live zenders afspelen als .ts* aan. Controleer ook of je niet op meer apparaten tegelijk kijkt dan je abonnement toestaat (zie *Extra's → Account*).
+Controleer of *Instellingen → Weergave → Zenders automatisch opnieuw verbinden* aan staat. Helpt dat niet, zet dan ook *Live zenders afspelen als .ts* aan. Controleer daarnaast of je niet op meer apparaten tegelijk kijkt dan je abonnement toestaat (zie *Extra's → Account*).
 </details>
 
 <details><summary><b>Geen posters of beschrijving</b></summary>
@@ -338,6 +342,7 @@ Een fout gevonden? Maak een [Issue](https://github.com/HoltenbronxNL/xstraem/iss
 
 | Versie | Belangrijkste wijzigingen |
 |---|---|
+| **3.6.0** | Zenders verbinden automatisch opnieuw bij haperen (stream-proxy), trailers via TMDbM Trailers, Diggz TV Guide automatisch gevuld |
 | **3.5.0** | Speler voor TMDb Helper (afspelen vanaf skin-startschermen), widgets zonder vensters, titel-logo's en landschapsafbeeldingen voor skins |
 | **3.4.0** | Volledige Nederlandse film- en serie-info via TMDb: posters, cast met foto's, Kijkwijzer, afleveringsinfo |
 | **3.3.0** | Films en series in de Kodi-bibliotheek, met dagelijks automatisch bijwerken |
@@ -358,7 +363,8 @@ xstraem/
 ├── plugin.video.xstraem/     De Kodi-add-on (Python 3)
 │   ├── addon.xml
 │   ├── default.py            Alle logica: Xtream/M3U, profielen, cache, EPG, TMDb, PVR, bibliotheek, downloads
-│   ├── service.py            Achtergronddienst: volgende aflevering, dagelijkse bibliotheek-update, TMDb Helper-speler
+│   ├── service.py            Achtergronddienst: stream-proxy (opnieuw verbinden), volgende aflevering,
+│   │                         dagelijkse bibliotheek-update, TMDb Helper-speler
 │   └── resources/            Instellingen en vertalingen (nl_NL, en_GB)
 ├── repository.xstraem/       De Kodi-repository-add-on
 ├── kodi/                     Gegenereerde Kodi-repository (gepubliceerd via GitHub Pages)

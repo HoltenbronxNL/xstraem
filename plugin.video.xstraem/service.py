@@ -12,6 +12,116 @@ import xbmcaddon
 ADDON_ID = 'plugin.video.xstraem'
 WIN = xbmcgui.Window(10000)
 
+# ---------------------------------------------------------------------------
+# Stream-proxy: live zenders automatisch opnieuw verbinden als ze haperen of wegvallen
+# ---------------------------------------------------------------------------
+import socket
+import threading
+import urllib.error
+import urllib.parse
+import urllib.request
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from socketserver import ThreadingMixIn
+
+PROXY_UAS = [
+    'VLC/3.0.20 LibVLC/3.0.20',
+    'Kodi/21.0 (Windows NT 10.0; Win64; x64) App_Bitness/64 Version/21.0',
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36',
+    'mpv/0.37.0',
+]
+
+
+class _ProxyServer(ThreadingMixIn, HTTPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+
+    def handle_error(self, request, client_address):
+        pass
+
+
+class StreamProxy(BaseHTTPRequestHandler):
+    protocol_version = 'HTTP/1.1'
+    MAX_RETRIES = 15
+    STALL = 12  # seconden zonder data = haperen, opnieuw verbinden
+
+    def log_message(self, *a):
+        pass
+
+    def do_GET(self):
+        q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+        url = (q.get('u') or [''])[0]
+        if not url:
+            self.send_response(400)
+            self.end_headers()
+            return
+        monitor = xbmc.Monitor()
+        sent, attempt, reconnects = False, 0, 0
+        while not monitor.abortRequested() and attempt < self.MAX_RETRIES:
+            try:
+                req = urllib.request.Request(url, headers={
+                    'User-Agent': PROXY_UAS[attempt % len(PROXY_UAS)], 'Accept': '*/*', 'Connection': 'close'})
+                with urllib.request.urlopen(req, timeout=self.STALL) as r:
+                    if not sent:
+                        self.send_response(200)
+                        self.send_header('Content-Type', r.headers.get('Content-Type') or 'video/mp2t')
+                        self.send_header('Cache-Control', 'no-cache')
+                        self.send_header('Connection', 'close')
+                        self.end_headers()
+                        sent = True
+                    while not monitor.abortRequested():
+                        chunk = r.read(64 * 1024)
+                        if not chunk:
+                            break  # provider sloot de stream: opnieuw verbinden
+                        try:
+                            self.wfile.write(chunk)
+                        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
+                            return  # kijker is gestopt
+                        attempt = 0
+                attempt += 1
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError) as e:
+                if not sent:
+                    return
+                attempt += 1
+            except urllib.error.HTTPError as e:
+                attempt += 1
+                if not sent and e.code in (401, 403, 404):
+                    self._fail(e.code)
+                    return
+                time.sleep(2.0 if e.code in (429, 458, 509) else 0.5)  # 'te veel verbindingen': even wachten
+                continue
+            except (socket.timeout, urllib.error.URLError, OSError) as e:
+                attempt += 1
+                if not sent and attempt >= 3:
+                    self._fail(502)
+                    return
+            reconnects += 1
+            log('stream hapert, opnieuw verbinden (%d/%d)' % (attempt, self.MAX_RETRIES))
+            time.sleep(min(0.5 * attempt, 4.0))
+        if not sent:
+            self._fail(502)
+
+    def _fail(self, code):
+        try:
+            self.send_response(code)
+            self.send_header('Content-Length', '0')
+            self.end_headers()
+        except Exception:
+            pass
+
+
+def start_proxy():
+    for port in range(52888, 52900):
+        try:
+            srv = _ProxyServer(('127.0.0.1', port), StreamProxy)
+        except OSError:
+            continue
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        WIN.setProperty('xstraem.proxy', 'http://127.0.0.1:%d' % port)
+        log('stream-proxy actief op poort %d' % port)
+        return srv
+    log('stream-proxy: geen vrije poort')
+    return None
+
 
 def log(msg):
     xbmc.log('[Xstraem service] %s' % msg, xbmc.LOGINFO)
@@ -112,6 +222,7 @@ if __name__ == '__main__':
                 xbmc.executebuiltin('RunPlugin(plugin://%s/?action=tmdbh_install&silent=1)' % ADDON_ID)
     except Exception as e:
         log('TMDb Helper-speler: %s' % e)
+    proxy = start_proxy()
     monitor = xbmc.Monitor()
     player = Player()
     started = time.time()
@@ -125,4 +236,10 @@ if __name__ == '__main__':
                 started = time.time()
         except Exception as e:
             log('bibliotheek-check: %s' % e)
+    if proxy:
+        WIN.clearProperty('xstraem.proxy')
+        try:
+            proxy.shutdown()
+        except Exception:
+            pass
     log('gestopt')

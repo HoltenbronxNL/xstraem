@@ -73,6 +73,10 @@ msgctxt "#32017"
 msgid "Update Kodi library daily"
 msgstr "Kodi-bibliotheek dagelijks bijwerken"
 
+msgctxt "#32018"
+msgid "Reconnect channels automatically"
+msgstr "Zenders automatisch opnieuw verbinden"
+
 msgctxt "#32020"
 msgid "Advanced"
 msgstr "Geavanceerd"
@@ -128,6 +132,10 @@ msgstr "Gebruikt Up Next indien geinstalleerd, anders een aftelling van 10 secon
 msgctxt "#32117"
 msgid "New movies/series are added, removed ones disappear"
 msgstr "Nieuwe films/series komen erbij, verdwenen titels gaan eruit"
+
+msgctxt "#32118"
+msgid "Keeps live TV running when the stream stutters or drops"
+msgstr "Houdt live TV draaiend als de stream hapert of wegvalt"
 
 msgctxt "#32125"
 msgid "Empty = add-on data folder"
