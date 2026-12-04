@@ -8,7 +8,7 @@ Werkt met Xtream Codes en M3U-afspeellijsten. Inclusief een webspeler voor in de
 
 <p align="center">
   <img src="https://img.shields.io/badge/Kodi-20%20%7C%2021-17B2E7?style=for-the-badge&logo=kodi&logoColor=white">
-  <img src="https://img.shields.io/badge/versie-3.4.0-6FA8FF?style=for-the-badge">
+  <img src="https://img.shields.io/badge/versie-3.5.0-6FA8FF?style=for-the-badge">
   <img src="https://img.shields.io/badge/licentie-MIT-green?style=for-the-badge">
   <img src="https://img.shields.io/badge/taal-Nederlands-orange?style=for-the-badge">
 </p>
@@ -24,6 +24,7 @@ Werkt met Xtream Codes en M3U-afspeellijsten. Inclusief een webspeler voor in de
 - [Zo gebruik je het](#zo-gebruik-je-het)
 - [Live TV in de Kodi TV-gids](#live-tv-in-de-kodi-tv-gids)
 - [Films en series in de Kodi-bibliotheek](#films-en-series-in-de-kodi-bibliotheek)
+- [Skins, widgets en TMDb Helper](#skins-widgets-en-tmdb-helper)
 - [Profielen, M3U en downloads](#profielen-m3u-en-downloads)
 - [Alle instellingen](#alle-instellingen)
 - [Webspeler (browser)](#webspeler-browser)
@@ -66,6 +67,7 @@ Werkt met Xtream Codes en M3U-afspeellijsten. Inclusief een webspeler voor in de
 ### 🏠 Kodi zoals het hoort
 - **Live TV in de Kodi TV-gids**: met één klik staan je zenders in de officiële **TV**-sectie van Kodi, met volledige programmagids en terugkijken. [Meer info](#live-tv-in-de-kodi-tv-gids)
 - **Films en series in de Kodi-bibliotheek**: je films en series in Kodi's eigen **Films** en **Series**, met bekeken-vinkjes, filters en "Recent toegevoegd". [Meer info](#films-en-series-in-de-kodi-bibliotheek)
+- **Werkt met skins en builds** zoals Diggz Xenon, Arctic Horizon 2 en Eminence: speel films en series van je skin-startscherm af via je eigen provider (TMDb Helper), en zet Xstraem-rijen als widget op je startscherm. [Meer info](#skins-widgets-en-tmdb-helper)
 
 ### ⭐ Handig
 | Functie | Uitleg |
@@ -110,7 +112,7 @@ Werkt op **Windows, Android / Android TV, Fire TV, Nvidia Shield, Linux, macOS e
 Klaar. Nieuwe versies komen voortaan automatisch binnen.
 
 ### Methode 2: los zip-bestand
-Download [`plugin.video.xstraem-3.4.0.zip`](https://holtenbronxnl.github.io/xstraem/kodi/plugin.video.xstraem/plugin.video.xstraem-3.4.0.zip) (of haal hem van de [Releases](https://github.com/HoltenbronxNL/xstraem/releases)-pagina), zet hem op je apparaat en kies in Kodi **Add-ons → Installeren vanuit zip-bestand**.
+Download [`plugin.video.xstraem-3.5.0.zip`](https://holtenbronxnl.github.io/xstraem/kodi/plugin.video.xstraem/plugin.video.xstraem-3.5.0.zip) (of haal hem van de [Releases](https://github.com/HoltenbronxNL/xstraem/releases)-pagina), zet hem op je apparaat en kies in Kodi **Add-ons → Installeren vanuit zip-bestand**.
 *Let op: met deze methode krijg je geen automatische updates.*
 
 ---
@@ -151,8 +153,9 @@ Xstraem
 ├── Laatst bekeken
 ├── Zoeken ──────────── nieuwe zoekopdracht / zoeken in alle landen / eerdere zoekopdrachten
 ├── Verras me!
-└── Extra's ─────────── Kodi TV-gids koppelen / Kodi-bibliotheek / Profielen / Downloads /
-                        Up Next installeren / Account / Cache vernieuwen / Instellingen
+└── Extra's ─────────── Kodi TV-gids koppelen / Kodi-bibliotheek / TMDb Helper / Widgets /
+                        Profielen / Downloads / Up Next installeren / Account / Cache vernieuwen /
+                        Instellingen
 ```
 
 **Contextmenu** (rechtermuisklik, toets **C**, of lang indrukken op de afstandsbediening):
@@ -197,6 +200,22 @@ Wat je krijgt:
 - **Bibliotheek weghalen** haalt alles netjes weer uit Kodi.
 
 > Bij duizenden titels heeft Kodi de eerste keer even nodig om alle info op te halen. Dat gebeurt op de achtergrond. Voor series haalt Xstraem per serie de afleveringen op; dat gaat bewust rustig, zodat je provider je niet blokkeert.
+
+---
+
+## Skins, widgets en TMDb Helper
+
+Gebruik je een skin of build zoals **Diggz Xenon**, **Arctic Horizon 2** of **Eminence**? Dan past Xstraem daar naadloos in.
+
+**Afspelen vanaf je skin-startschermen (TMDb Helper)**
+Die skins tonen rijen als *Trending films* en *Populaire series* via **TMDb Helper**. Xstraem meldt zich daar automatisch aan als speler: *Xstraem (eigen IPTV)*. Kies je zo'n film of aflevering, dan zoekt Xstraem hem in je eigen catalogus (op TMDb-nummer, anders op titel en jaar) en speelt hem af. Zijn er meerdere versies (bijvoorbeeld NL en 4K), dan kies je er een; versies uit je eigen land staan bovenaan. Staat hij niet bij je provider, dan krijg je een melding.
+Handmatig aanmelden kan via *Extra's → TMDb Helper: afspelen via Xstraem*.
+
+**Widgets op je startscherm**
+In je skin: *Widget toevoegen → Add-on → Xstraem*, en kies een map. Aanraders staan onder *Extra's → Widgets voor je startscherm*: Verder kijken, Nieuwe films, Best beoordeelde films, Live sport nu en Favorieten. Widgets laden op de achtergrond, zonder vensters in beeld.
+
+**Mooie artwork**
+Naast posters en achtergronden geeft Xstraem ook **titel-logo's** (clearlogo) en **landschapsafbeeldingen** mee, die deze skins groot op het startscherm tonen.
 
 ---
 
@@ -319,6 +338,7 @@ Een fout gevonden? Maak een [Issue](https://github.com/HoltenbronxNL/xstraem/iss
 
 | Versie | Belangrijkste wijzigingen |
 |---|---|
+| **3.5.0** | Speler voor TMDb Helper (afspelen vanaf skin-startschermen), widgets zonder vensters, titel-logo's en landschapsafbeeldingen voor skins |
 | **3.4.0** | Volledige Nederlandse film- en serie-info via TMDb: posters, cast met foto's, Kijkwijzer, afleveringsinfo |
 | **3.3.0** | Films en series in de Kodi-bibliotheek, met dagelijks automatisch bijwerken |
 | **3.2.1** | Slimmere *Live sport nu*, TV-gids met categoriekeuze (veel sneller), nette namen |
@@ -338,7 +358,7 @@ xstraem/
 ├── plugin.video.xstraem/     De Kodi-add-on (Python 3)
 │   ├── addon.xml
 │   ├── default.py            Alle logica: Xtream/M3U, profielen, cache, EPG, TMDb, PVR, bibliotheek, downloads
-│   ├── service.py            Achtergronddienst: volgende aflevering (Up Next / aftelling), dagelijkse bibliotheek-update
+│   ├── service.py            Achtergronddienst: volgende aflevering, dagelijkse bibliotheek-update, TMDb Helper-speler
 │   └── resources/            Instellingen en vertalingen (nl_NL, en_GB)
 ├── repository.xstraem/       De Kodi-repository-add-on
 ├── kodi/                     Gegenereerde Kodi-repository (gepubliceerd via GitHub Pages)
@@ -357,7 +377,7 @@ De controle op inloggegevens gebruikt een lokaal bestand `.leakcheck` (één zoe
 
 **Gebruikte Xtream-API's:** `get_live_categories`, `get_live_streams`, `get_vod_categories`, `get_vod_streams`, `get_vod_info`, `get_series_categories`, `get_series`, `get_series_info`, `get_short_epg`, `get_simple_data_table`, `xmltv.php`, `/timeshift/`.
 
-**Met dank aan / geïnspireerd door:** Kodi, PVR IPTV Simple Client, Up Next, TMDb, hls.js, en de open-source add-ons XCUI Streams en XStream Pro.
+**Met dank aan / geïnspireerd door:** Kodi, PVR IPTV Simple Client, Up Next, TMDb Helper, TMDb, hls.js, GIPTV, en de open-source add-ons XCUI Streams en XStream Pro.
 
 ## Licentie
 [MIT](LICENSE). Vrij te gebruiken, aan te passen en te delen.

@@ -101,6 +101,17 @@ def library_due():
 
 if __name__ == '__main__':
     log('gestart')
+    try:  # Xstraem als speler in TMDb Helper zetten (voor skins zoals Arctic Horizon, Xenon, Eminence)
+        if xbmc.getCondVisibility('System.HasAddon(plugin.video.themoviedb.helper)'):
+            import os
+            import xbmcvfs
+            folder = xbmcvfs.translatePath('special://profile/addon_data/plugin.video.themoviedb.helper/players/')
+            os.makedirs(folder, exist_ok=True)
+            target = os.path.join(folder, 'xstraem.json')
+            if not os.path.exists(target):
+                xbmc.executebuiltin('RunPlugin(plugin://%s/?action=tmdbh_install&silent=1)' % ADDON_ID)
+    except Exception as e:
+        log('TMDb Helper-speler: %s' % e)
     monitor = xbmc.Monitor()
     player = Player()
     started = time.time()

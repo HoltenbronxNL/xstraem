@@ -474,8 +474,7 @@ M3U_ATTR_RE = re.compile(r'([\w-]+)="([^"]*)"')
 
 def m3u_data():
     def build():
-        prog = xbmcgui.DialogProgress()
-        prog.create('Xstraem', 'Afspeellijst ophalen en verwerken (eenmalig)...')
+        prog = _Busy('Afspeellijst ophalen en verwerken (eenmalig)...')
         try:
             text = http_get(M3U_URL, timeout=300).decode('utf-8', 'replace')
         finally:
@@ -540,6 +539,28 @@ def streams_in(kind, cat_id):
     return api('action=%s&category_id=%s' % (act, cat_id)) or []
 
 
+def in_widget():
+    """True als Xstraem op de achtergrond laadt (widget op het startscherm, TMDb Helper), niet in het add-onvenster."""
+    return not xbmc.getCondVisibility('Window.IsActive(videos)')
+
+
+class _Busy(object):
+    """Voortgang: een venster in de add-on, of een kleine balk als widget/achtergrond."""
+    def __init__(self, msg):
+        self.bg = in_widget()
+        self.d = xbmcgui.DialogProgressBG() if self.bg else xbmcgui.DialogProgress()
+        if self.bg:
+            self.d.create('Xstraem', msg)
+        else:
+            self.d.create('Xstraem', msg)
+
+    def close(self):
+        try:
+            self.d.close()
+        except Exception:
+            pass
+
+
 def streams_in_many(kind, cats):
     """Een groot verzoek per soort, gefilterd op de gekozen categorieen en apart gecachet."""
     names = {c['id']: c['name'] for c in cats}
@@ -556,8 +577,7 @@ def streams_in_many(kind, cats):
 
     def build():
         act = {'live': 'get_live_streams', 'vod': 'get_vod_streams', 'series': 'get_series'}[kind]
-        prog = xbmcgui.DialogProgress()
-        prog.create('Xstraem', 'Catalogus ophalen (eenmalig, daarna razendsnel)...')
+        prog = _Busy('Catalogus ophalen (eenmalig, daarna razendsnel)...')
         try:
             full = http_json(api_url('action=' + act), timeout=300) or []
         finally:
@@ -811,7 +831,20 @@ def _slim_tmdb(d, ttype):
         studios = [c['name'] for c in d.get('networks') or []][:3]
         runtime = (d.get('episode_run_time') or [0])[0] if d.get('episode_run_time') else 0
         date = d.get('first_air_date') or ''
+    images = d.get('images') or {}
+
+    def pick(lst, langs):
+        for lang in langs:
+            for im in lst or []:
+                if im.get('iso_639_1') == lang and im.get('file_path'):
+                    return im['file_path']
+        return ''
+    logo = pick(images.get('logos'), ('nl', 'en', None))
+    if logo.endswith('.svg'):
+        logo = ''
+    landscape = pick(images.get('backdrops'), ('nl', 'en'))
     return {
+        'clearlogo': _img('w500', logo), 'landscape': _img('w1280', landscape) or _img('w1280', d.get('backdrop_path')),
         'tmdb': d.get('id'), 'title': d.get('title') or d.get('name') or '',
         'originaltitle': d.get('original_title') or d.get('original_name') or '',
         'plot': d.get('overview') or '', 'tagline': d.get('tagline') or '',
@@ -835,9 +868,10 @@ def tmdb_meta(kind, tid):
     ttype = 'movie' if kind == 'movie' else 'tv'
 
     def build():
-        app = 'credits,videos,external_ids,' + ('release_dates' if ttype == 'movie' else 'content_ratings')
+        app = 'credits,videos,external_ids,images,' + ('release_dates' if ttype == 'movie' else 'content_ratings')
         try:
-            d = tmdb_get('%s/%s' % (ttype, tid), '&append_to_response=%s&include_video_language=nl,en,null' % app)
+            d = tmdb_get('%s/%s' % (ttype, tid), '&append_to_response=%s&include_video_language=nl,en,null'
+                         '&include_image_language=nl,en,null' % app)
         except urllib.error.HTTPError as e:
             if e.code == 404:
                 return {}  # onthouden dat dit nummer niet bestaat
@@ -849,7 +883,7 @@ def tmdb_meta(kind, tid):
                 pass
         return _slim_tmdb(d, ttype)
     try:
-        return cached('tmdb|%s|%s|%s' % (ttype, tid, tmdb_lang()), 30 * 86400, build) or None
+        return cached('tmdb2|%s|%s|%s' % (ttype, tid, tmdb_lang()), 30 * 86400, build) or None
     except Exception as e:
         log('TMDb %s %s: %s' % (ttype, tid, e))
         return None
@@ -890,6 +924,9 @@ def apply_meta(d, art, m):
         art.update({'poster': m['poster'], 'thumb': m['poster'], 'icon': m['poster']})
     if m.get('fanart'):
         art['fanart'] = m['fanart']
+    for k in ('clearlogo', 'landscape'):
+        if m.get(k):
+            art[k] = m[k]
     for key in ('plot', 'genres', 'cast', 'directors', 'writers', 'mpaa', 'votes', 'tagline', 'studios',
                 'countries', 'imdb', 'premiered', 'originaltitle'):
         if m.get(key):
@@ -1235,7 +1272,8 @@ def list_seasons(sid):
     for k in keys:
         poster = (meta.get('seasons') or {}).get(str(k)) or meta.get('poster') or covers.get(str(k)) or info.get('cover') or ''
         li = make_item('Seizoen %s  [COLOR %s](%d afl.)[/COLOR]' % (k, DIM, len(eps[k])),
-                       {'poster': poster, 'thumb': poster, 'fanart': fanart},
+                       {'poster': poster, 'thumb': poster, 'fanart': fanart, 'clearlogo': meta.get('clearlogo'),
+                        'tvshow.clearlogo': meta.get('clearlogo'), 'landscape': meta.get('landscape')},
                        {'title': 'Seizoen %s' % k, 'tvshowtitle': meta.get('title') or show,
                         'season': int(k) if str(k).isdigit() else 0, 'genres': meta.get('genres'),
                         'plot': meta.get('plot') or info.get('plot') or '', 'mediatype': 'season'})
@@ -1275,7 +1313,9 @@ def list_episodes(sid, season):
              'mpaa': meta.get('mpaa'), 'mediatype': 'episode'}
         ext = e.get('container_extension') or 'mkv'
         li = make_item('%sx%02d  %s' % (season, int(num) if str(num).isdigit() else 0, title),
-                       {'thumb': thumb, 'icon': thumb, 'fanart': fanart}, d, playable=True,
+                       {'thumb': thumb, 'icon': thumb, 'fanart': fanart, 'landscape': thumb,
+                        'tvshow.clearlogo': meta.get('clearlogo'), 'clearlogo': meta.get('clearlogo'),
+                        'tvshow.poster': meta.get('poster')}, d, playable=True,
                        menu=[('Volledige info', 'Action(Info)'),
                              ('Downloaden', 'RunPlugin(%s)' % build_url(
                                  action='download', kind='series', id=e.get('id'), ext=ext,
@@ -1739,6 +1779,10 @@ def tools_menu():
     add('Profielen  [COLOR %s](actief: %s)[/COLOR]' % (DIM, SOURCE.get('name')), build_url(action='profiles'),
         icon='DefaultUser.png')
     add('Kodi-bibliotheek (Films & Series)', build_url(action='library'), icon='DefaultVideoPlaylists.png')
+    if xbmc.getCondVisibility('System.HasAddon(plugin.video.themoviedb.helper)'):
+        add('TMDb Helper: afspelen via Xstraem (voor skin-startschermen)', build_url(action='tmdbh_install'),
+            folder=False, playable=False, icon='DefaultAddonVideo.png')
+    add('Widgets voor je startscherm', build_url(action='widgets'), icon='DefaultAddonSkin.png')
     add('Downloads', build_url(action='downloads'), icon='DefaultFolder.png')
     if not xbmc.getCondVisibility('System.HasAddon(service.upnext)'):
         add('Up Next installeren (volgende aflevering met aftelling)', build_url(action='install_upnext'),
@@ -1747,6 +1791,105 @@ def tools_menu():
     add('Cache vernieuwen', build_url(action='clear_cache'), folder=False, playable=False, icon='DefaultAddonService.png')
     add('Instellingen', build_url(action='settings'), folder=False, playable=False, icon='DefaultAddonProgram.png')
     end()
+
+
+# ---------------------------------------------------------------------------
+# TMDb Helper-speler: films en series van je skin-startscherm afspelen via je eigen provider
+# ---------------------------------------------------------------------------
+TMDBH_PLAYER = {
+    'name': 'Xstraem (eigen IPTV)',
+    'plugin': 'plugin.video.xstraem',
+    'priority': 100,
+    'is_resolvable': 'true',
+    'play_movie': 'plugin://plugin.video.xstraem/?action=tmdb_play&type=movie&tmdb={tmdb}&title={title_url}&year={year}',
+    'play_episode': 'plugin://plugin.video.xstraem/?action=tmdb_play&type=episode&tmdb={tmdb}&season={season}'
+                    '&episode={episode}&title={showname_url}&year={year}',
+}
+
+
+def install_tmdbh_player(silent=False):
+    if not xbmc.getCondVisibility('System.HasAddon(plugin.video.themoviedb.helper)'):
+        if not silent:
+            xbmcgui.Dialog().ok('TMDb Helper', 'TMDb Helper is niet geinstalleerd.')
+        return False
+    folder = xbmcvfs.translatePath('special://profile/addon_data/plugin.video.themoviedb.helper/players/')
+    os.makedirs(folder, exist_ok=True)
+    changed = _write_if_changed(os.path.join(folder, 'xstraem.json'), json.dumps(TMDBH_PLAYER, indent=2))
+    if not silent:
+        notify('Xstraem staat nu in TMDb Helper als speler')
+    return changed
+
+
+def _norm_title(t):
+    return re.sub(r'[^a-z0-9]+', '', (t or '').lower())
+
+
+def _pick_version(hits, label):
+    if not hits:
+        return None
+    if len(hits) == 1:
+        return hits[0]
+    rank = lambda h: COUNTRIES.index(cat_country(h.get('_cat', ''))) if cat_country(h.get('_cat', '')) in COUNTRIES else 99
+    hits = sorted(hits, key=rank)
+    rows = ['%s  [COLOR %s]%s - %s[/COLOR]' % (pretty_title(h.get('name')), DIM, country_label(cat_country(h.get('_cat', ''))),
+                                               clean_name(h.get('_cat', ''))) for h in hits]
+    sel = xbmcgui.Dialog().select('%s: kies een versie' % label, rows)
+    return hits[sel] if sel >= 0 else None
+
+
+def _find(kind, tmdb, title, year):
+    pool = streams_in_many(kind, my_categories(kind))
+    hits, seen = [], set()
+    for s in pool:
+        if str(s.get('tmdb') or '') == str(tmdb):
+            key = s.get('stream_id') or s.get('series_id')
+            if key not in seen:
+                seen.add(key)
+                hits.append(s)
+    if not hits and title:
+        want = _norm_title(title)
+        for s in pool:
+            t, y = lib_title(s.get('name'))
+            if _norm_title(t) == want and (not year or not y or str(y) == str(year)):
+                key = s.get('stream_id') or s.get('series_id')
+                if key not in seen:
+                    seen.add(key)
+                    hits.append(s)
+    return hits
+
+
+def tmdb_play(p):
+    typ, tmdb = p.get('type'), p.get('tmdb')
+    title, year = p.get('title', ''), p.get('year', '')
+    fail = lambda msg: (notify(msg, 5000), xbmcplugin.setResolvedUrl(HANDLE, False, xbmcgui.ListItem()))
+    if typ == 'movie':
+        s = _pick_version(_find('vod', tmdb, title, year), title or 'Film')
+        if not s:
+            return fail('"%s" staat niet bij je provider' % (title or tmdb))
+        return do_play({'kind': 'vod', 'id': s.get('stream_id'), 'ext': s.get('container_extension') or 'mp4',
+                        'u': s.get('_url')})
+    season, episode = str(int(p.get('season') or 0)), int(p.get('episode') or 0)
+    show = _pick_version(_find('series', tmdb, title, year), title or 'Serie')
+    if not show:
+        return fail('"%s" staat niet bij je provider' % (title or tmdb))
+    eps = episodes_by_season(series_info(show.get('series_id'))).get(season) or []
+    ep = next((e for e in eps if str(e.get('episode_num')) == str(episode)), None)
+    if not ep:
+        return fail('Aflevering S%02dE%02d staat (nog) niet bij je provider' % (int(season), episode))
+    return do_play({'kind': 'series', 'id': ep.get('id'), 'ext': ep.get('container_extension') or 'mkv',
+                    'series': show.get('series_id'), 's': season, 'e': episode})
+
+
+def widgets_menu():
+    note('Kies in je skin: Widget toevoegen > Add-on > Xstraem > een van deze mappen')
+    for label, url, icon in (
+            ('Verder kijken / Laatst bekeken', build_url(action='history'), 'DefaultRecentlyAddedEpisodes.png'),
+            ('Nieuwe films', build_url(action='recent_movies'), 'DefaultRecentlyAddedMovies.png'),
+            ('Best beoordeelde films', build_url(action='top_movies'), 'DefaultMovieTitle.png'),
+            ('Live sport nu', build_url(action='sport_now'), 'DefaultAddonPVRClient.png'),
+            ('Favorieten', build_url(action='favorites'), 'DefaultFavourites.png')):
+        add(label, url, icon=icon)
+    end(cache=False)
 
 
 # ---------------------------------------------------------------------------
@@ -2392,6 +2535,12 @@ def router():
             notify('Download wordt gestopt...')
         elif a == 'download_delete':
             download_delete(p.get('f'))
+        elif a == 'tmdb_play':
+            tmdb_play(p)
+        elif a == 'tmdbh_install':
+            install_tmdbh_player(silent=p.get('silent') == '1')
+        elif a == 'widgets':
+            widgets_menu()
         elif a == 'library':
             library_menu()
         elif a == 'library_sync':
