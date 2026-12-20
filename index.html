@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Xstraem – IPTV Speler</title>
 <script src="hls.min.js"></script>
+<script src="ffmpeg/ffmpeg.js"></script>
 <style>
   * { box-sizing: border-box; }
   body { margin: 0; font-family: system-ui, sans-serif; background: #0c0f14; color: #eee; height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
@@ -34,6 +35,7 @@
   header .brand { font-size: 24px; }
   header .acct { margin-left: auto; font-size: 13px; color: #8b93a1; }
   .btn-sm { padding: 7px 12px; border: none; border-radius: 7px; background: #222a36; color: #c4ccd8; cursor: pointer; font-size: 13px; }
+  .btn-sm.active { background: #2d6cdf; color: #fff; }
   header select { padding: 7px; background: #222a36; color: #eee; border: 1px solid #2c3542; border-radius: 7px; font-size: 13px; max-width: 230px; }
   main { flex: 1; display: flex; flex-direction: column; min-height: 0; }
   #app { flex: 1; display: flex; flex-direction: column; min-height: 0; }
@@ -150,6 +152,7 @@
       <option value="9">9 · Zendermatrix (raster)</option>
       <option value="10" selected>10 · Slanke lijst links · video rechts</option>
     </select>
+    <button class="btn-sm" id="codecMode" title="Speel deze stream via de ingebouwde universele codec-speler (H.264/AAC)">Codec-fix</button>
     <button class="btn-sm" id="toggleList" title="Lijst tonen / verbergen">☰ Lijst</button>
     <button class="btn-sm" id="logout">Afmelden</button>
   </header>
@@ -193,6 +196,16 @@ const epgEl = document.getElementById('epg');
 const loginStatusEl = document.getElementById('login-status');
 
 let hls = null;
+let playToken = 0;
+let nativeFallbackTimer = null;
+let ffmpeg = null;
+let ffmpegLoadPromise = null;
+let ffmpegCoreUrls = null;
+let ffmpegLogs = [];
+let universalActive = false;
+let universalController = null;
+let outputObjectUrl = null;
+let lastPlay = { url: '', name: '', live: false };
 let activeIndex = -1;
 let currentType = 'live';
 let renderLimit = 300;
@@ -274,8 +287,8 @@ function showApp() {
   document.getElementById('app').hidden = false;
 }
 function showLogin() {
-  if (hls) { hls.destroy(); hls = null; }
-  video.removeAttribute('src'); video.load();
+  releaseMedia();
+  playToken++;
   document.getElementById('app').hidden = true;
   document.getElementById('login-screen').hidden = false;
   statusEl.textContent = '';
@@ -323,7 +336,7 @@ function render() {
     const div = document.createElement('div');
     div.className = 'channel';
     const icon = c.stream_icon || c.movie_image || c.cover || c.tvg_logo || c.logo || '';
-    const warn = /4k|uhd|hevc|h\.265/i.test(c.name) ? ' <span style="font-size:11px" title="Mogelijk HEVC/4K — kan op sommige browsers alleen geluid geven">⚠️</span>' : '';
+    const warn = /4k|uhd|hevc|h\.265/i.test(c.name) ? ' <span style="font-size:11px" title="Mogelijk HEVC/4K — Xstraem schakelt indien nodig automatisch over op de codec-speler">⚠️</span>' : '';
     div.innerHTML = (icon ? `<img src="${escapeHtml(icon)}" alt="" onerror="this.style.display='none'">` : '') +
       `<span>${escapeHtml(c.name)}${warn}</span>`;
     div.onclick = () => onItemClick(i);
@@ -355,22 +368,486 @@ async function setType(type) {
   renderGroups(); renderGenres(); render();
 }
 
-/* ---------- Playback ---------- */
-function playUrl(url, name) {
-  if (hls) { hls.destroy(); hls = null; }
+/* ---------- Playback + universele codec-speler (FFmpeg WASM) ---------- */
+function releaseMedia() {
+  clearTimeout(nativeFallbackTimer);
+  nativeFallbackTimer = null;
+  if (hls) { try { hls.destroy(); } catch (e) {} hls = null; }
+  if (universalController) { try { universalController.abort(); } catch (e) {} universalController = null; }
+  if (universalActive && ffmpeg) {
+    try { ffmpeg.terminate(); } catch (e) {}
+    ffmpeg = null;
+    ffmpegLoadPromise = null;
+  }
+  universalActive = false;
+  video.onerror = null;
+  video.onplaying = null;
+  video.removeAttribute('src');
+  try { video.load(); } catch (e) {}
+  if (outputObjectUrl) { try { URL.revokeObjectURL(outputObjectUrl); } catch (e) {} outputObjectUrl = null; }
+  const cm = document.getElementById('codecMode');
+  if (cm) cm.classList.remove('active');
+}
+
+function playUrl(url, name, opts) {
+  releaseMedia();
+  const token = ++playToken;
+  const live = !!(opts && opts.live);
+  lastPlay = { url, name, live };
   statusEl.textContent = 'Aan het spelen: ' + name;
+  const fallback = () => {
+    if (token !== playToken) return;
+    startUniversal(token, url, name, live);
+  };
   if (window.Hls && Hls.isSupported() && /\.m3u8($|\?)/i.test(url)) {
-    hls = new Hls();
+    hls = new Hls({ enableWorker: true });
+    let manifestChecked = false;
+    hls.on(Hls.Events.MANIFEST_PARSED, (_, data) => {
+      if (token !== playToken) return;
+      if (hlsCodecsUnsupported(data && data.levels)) { fallback(); return; }
+      manifestChecked = true;
+      video.play().catch(() => {});
+    });
+    hls.on(Hls.Events.ERROR, (_, data) => {
+      if (token !== playToken || !data) return;
+      if (data.fatal) {
+        if (hls) { try { hls.destroy(); } catch (e) {} hls = null; }
+        fallback();
+      }
+    });
     hls.loadSource(url);
     hls.attachMedia(video);
-    hls.on(Hls.Events.ERROR, (_, data) => {
-      if (data.fatal) statusEl.textContent = 'Fout: ' + data.type + ' (' + name + ')';
-    });
+    // Sommige browsers spelen alleen geluid (bijv. HEVC zonder videodecoder).
+    video.onplaying = () => {
+      if (token !== playToken || manifestChecked === false) return;
+      clearTimeout(nativeFallbackTimer);
+      nativeFallbackTimer = setTimeout(() => {
+        if (token !== playToken || universalActive) return;
+        const t = video.currentTime || 0;
+        if (video.videoWidth === 0 && t > 0.15) fallback();
+      }, 3500);
+    };
   } else {
     video.src = url;
+    video.onerror = fallback;
+    video.onplaying = () => {
+      if (token !== playToken) return;
+      clearTimeout(nativeFallbackTimer);
+      nativeFallbackTimer = setTimeout(() => {
+        if (token !== playToken || universalActive) return;
+        const t = video.currentTime || 0;
+        if (video.videoWidth === 0 && t > 0.15 && !/\.(mp3|aac|m4a|ogg|oga|wav|flac)($|\?)/i.test(url)) fallback();
+      }, 3500);
+    };
+    video.play().catch(() => {});
   }
-  video.play().catch(() => {});
 }
+
+function hlsCodecsUnsupported(levels) {
+  if (!window.MediaSource || !levels || !levels.length) return false;
+  let checked = 0;
+  for (const level of levels) {
+    const attrs = level.attrs || {};
+    let codecs = attrs.CODECS || '';
+    if (!codecs) {
+      const list = [];
+      if (level.videoCodec) list.push(level.videoCodec);
+      if (level.audioCodec) list.push(level.audioCodec);
+      codecs = list.join(',');
+    }
+    const parts = String(codecs).split(',').map(x => x.trim()).filter(Boolean);
+    if (!parts.length) continue;
+    checked++;
+    let ok = true;
+    for (const c of parts) {
+      const mime = /^(avc|hvc|hev|vp0|av01)/i.test(c) ? 'video/mp4' : 'audio/mp4';
+      if (!MediaSource.isTypeSupported(mime + '; codecs="' + c + '"')) { ok = false; break; }
+    }
+    if (ok) return false;
+  }
+  return checked > 0;
+}
+
+function toBlobUrl(url, type) {
+  return fetch(url).then(r => {
+    if (!r.ok) throw new Error('kan ' + url + ' niet laden (' + r.status + ')');
+    return r.blob();
+  }).then(b => URL.createObjectURL(new Blob([b], { type })));
+}
+
+async function ensureFFmpeg() {
+  if (ffmpeg && ffmpeg.loaded) return ffmpeg;
+  if (ffmpegLoadPromise) return ffmpegLoadPromise;
+  ffmpegLoadPromise = (async () => {
+    if (!window.FFmpegWASM || !window.FFmpegWASM.FFmpeg) throw new Error('FFmpeg-bibliotheek niet gevonden');
+    statusEl.textContent = 'Codec-fix: universele speler laden (eenmalig ±32 MB)...';
+    const base = new URL('ffmpeg/', location.href).href;
+    if (!ffmpegCoreUrls) {
+      const coreURL = await toBlobUrl(base + 'ffmpeg-core.js', 'text/javascript');
+      const wasmURL = await toBlobUrl(base + 'ffmpeg-core.wasm', 'application/wasm');
+      ffmpegCoreUrls = { coreURL, wasmURL };
+    }
+    const f = new window.FFmpegWASM.FFmpeg();
+    ffmpegLogs = [];
+    f.on('log', e => {
+      if (!e || !e.message) return;
+      ffmpegLogs.push(e.message);
+      if (ffmpegLogs.length > 60) ffmpegLogs.shift();
+    });
+    await f.load(ffmpegCoreUrls);
+    ffmpeg = f;
+    return f;
+  })().catch(err => { ffmpegLoadPromise = null; throw err; });
+  return ffmpegLoadPromise;
+}
+
+function startUniversal(token, url, name, live) {
+  if (token !== playToken) return;
+  releaseMedia();
+  universalActive = true;
+  universalController = new AbortController();
+  document.getElementById('codecMode').classList.add('active');
+  statusEl.textContent = 'Codec-fix: ' + name + ' voorbereiden...';
+  const ctrl = universalController;
+  const isHls = /\.m3u8($|\?)/i.test(url);
+  const job = isHls ? playUniversalHls(url, name, live, token, ctrl.signal)
+                    : playUniversalFile(url, name, token, ctrl.signal);
+  job.catch(err => {
+    if (token !== playToken || (err && err.name === 'AbortError')) return;
+    const detail = err && err.message ? err.message : String(err);
+    const last = ffmpegLogs.length ? ' — ' + ffmpegLogs[ffmpegLogs.length - 1].trim() : '';
+    statusEl.textContent = 'Codec-fix mislukt: ' + detail + last;
+  });
+}
+
+function ffmpegError(code) {
+  const last = ffmpegLogs.filter(x => x && x.trim()).slice(-2).map(x => x.trim()).join(' | ');
+  return new Error('omzetten mislukt (code ' + code + ')' + (last ? ': ' + last : ''));
+}
+
+async function readResponseBytes(resp, token, label, signal) {
+  const total = parseInt(resp.headers.get('content-length') || '0', 10) || 0;
+  if (!resp.body || !resp.body.getReader) return new Uint8Array(await resp.arrayBuffer());
+  const reader = resp.body.getReader();
+  const chunks = [];
+  let received = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (signal && signal.aborted) throw new DOMException('Aborted', 'AbortError');
+    chunks.push(value);
+    received += value.length;
+    if (total && token === playToken && received % 262144 < value.length) {
+      statusEl.textContent = 'Codec-fix: ' + label + ' downloaden (' + Math.round(received * 100 / total) + '%)...';
+    }
+  }
+  const out = new Uint8Array(received);
+  let off = 0;
+  for (const c of chunks) { out.set(c, off); off += c.length; }
+  return out;
+}
+
+async function fetchBytes(url, signal) {
+  const r = await fetch(url, { signal });
+  if (!r.ok) throw new Error('streamfout ' + r.status);
+  return new Uint8Array(await r.arrayBuffer());
+}
+
+async function fetchText(url, signal) {
+  const r = await fetch(url, { signal });
+  if (!r.ok) throw new Error('playlistfout ' + r.status);
+  return r.text();
+}
+
+async function playUniversalFile(url, name, token, signal) {
+  statusEl.textContent = 'Codec-fix: ' + name + ' downloaden...';
+  const resp = await fetch(url, { signal });
+  if (!resp.ok) throw new Error('downloadfout ' + resp.status);
+  const input = await readResponseBytes(resp, token, name, signal);
+  if (token !== playToken) return;
+  const f = await ensureFFmpeg();
+  if (token !== playToken) return;
+  statusEl.textContent = 'Codec-fix: ' + name + ' omzetten naar H.264/AAC...';
+  await f.writeFile('input', input);
+  let code;
+  try {
+    code = await f.exec([
+      '-hide_banner', '-loglevel', 'error', '-y', '-i', 'input',
+      '-map', '0:v:0?', '-map', '0:a:0?', '-sn', '-dn',
+      '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '24',
+      '-profile:v', 'high', '-level', '4.2', '-pix_fmt', 'yuv420p',
+      '-vf', "scale='min(1920,iw)':-2",
+      '-c:a', 'aac', '-b:a', '160k', '-ac', '2', '-ar', '48000',
+      '-movflags', '+faststart', 'output.mp4'
+    ]);
+  } finally {
+    try { await f.deleteFile('input'); } catch (e) {}
+  }
+  if (token !== playToken) return;
+  if (code !== 0) throw ffmpegError(code);
+  const out = await f.readFile('output.mp4');
+  try { await f.deleteFile('output.mp4'); } catch (e) {}
+  if (token !== playToken) return;
+  const blob = new Blob([out], { type: 'video/mp4' });
+  const outUrl = URL.createObjectURL(blob);
+  if (outputObjectUrl) { try { URL.revokeObjectURL(outputObjectUrl); } catch (e) {} }
+  outputObjectUrl = outUrl;
+  video.src = outUrl;
+  video.play().catch(() => {});
+  statusEl.textContent = 'Codec-fix actief: ' + name + ' (H.264/AAC)';
+}
+
+function parseAttrList(s) {
+  const out = {};
+  const re = /([A-Z0-9-]+)=("([^"]*)"|[^,]*)/gi;
+  let m;
+  while ((m = re.exec(s))) out[m[1].toUpperCase()] = m[3] !== undefined ? m[3] : m[2].trim();
+  return out;
+}
+
+function parseMediaPlaylist(text, baseUrl) {
+  let mediaSequence = 0, targetDuration = 6, end = false, map = null, mapBytes = null, key = null;
+  const segments = [];
+  let pendingDuration = null;
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line) continue;
+    if (line.startsWith('#EXT-X-MEDIA-SEQUENCE:')) {
+      mediaSequence = parseInt(line.slice(22), 10) || 0;
+    } else if (line.startsWith('#EXT-X-TARGETDURATION:')) {
+      targetDuration = parseFloat(line.slice(22)) || 6;
+    } else if (line.startsWith('#EXT-X-ENDLIST')) {
+      end = true;
+    } else if (line.startsWith('#EXT-X-MAP:')) {
+      const a = parseAttrList(line.slice(11));
+      if (a.URI) map = new URL(a.URI, baseUrl).href;
+    } else if (line.startsWith('#EXT-X-KEY:')) {
+      const a = parseAttrList(line.slice(11));
+      if (!a.METHOD || a.METHOD === 'NONE') key = null;
+      else key = { method: a.METHOD, url: a.URI ? new URL(a.URI, baseUrl).href : '', iv: a.IV || '' };
+    } else if (line.startsWith('#EXTINF:')) {
+      pendingDuration = parseFloat(line.slice(8)) || 0;
+    } else if (!line.startsWith('#') && pendingDuration !== null) {
+      segments.push({ url: new URL(line, baseUrl).href, duration: pendingDuration || targetDuration, key: key ? { ...key } : null });
+      pendingDuration = null;
+    }
+  }
+  return { mediaSequence, targetDuration, end, map, segments };
+}
+
+async function resolveHlsPlaylist(url, signal) {
+  url = new URL(url, location.href).href;
+  let text = await fetchText(url, signal);
+  if (!/#EXT-X-STREAM-INF/i.test(text)) return { url, text };
+  const variants = [];
+  let pending = null;
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (line.startsWith('#EXT-X-STREAM-INF:')) {
+      const a = parseAttrList(line.slice(18));
+      const res = /^(\d+)x(\d+)$/i.exec(a.RESOLUTION || '');
+      pending = { bw: parseInt(a.BANDWIDTH || '0', 10) || 0, height: res ? parseInt(res[2], 10) : 0 };
+    } else if (line && !line.startsWith('#') && pending) {
+      variants.push({ ...pending, uri: new URL(line, url).href });
+      pending = null;
+    }
+  }
+  if (!variants.length) throw new Error('geen HLS-stream gevonden');
+  const hd = variants.filter(v => !v.height || v.height <= 1080);
+  const pool = hd.length ? hd : variants;
+  pool.sort((a, b) => b.bw - a.bw);
+  const chosen = pool[0].uri;
+  return { url: chosen, text: await fetchText(chosen, signal) };
+}
+
+function concatBytes(a, b) {
+  const out = new Uint8Array(a.length + b.length);
+  out.set(a, 0); out.set(b, a.length);
+  return out;
+}
+
+function sequenceIv(seq) {
+  const iv = new Uint8Array(16);
+  let n = seq;
+  for (let i = 15; i >= 0; i--) { iv[i] = n % 256; n = Math.floor(n / 256); }
+  return iv;
+}
+
+function hexToBytes(hex) {
+  let h = String(hex || '').replace(/^0x/i, '');
+  if (h.length % 2) h = '0' + h;
+  const out = new Uint8Array(h.length / 2);
+  for (let i = 0; i < out.length; i++) out[i] = parseInt(h.slice(i * 2, i * 2 + 2), 16);
+  return out;
+}
+
+async function decryptAes128(data, key, seq, signal, cache) {
+  if (!key || key.method !== 'AES-128' || !key.url) return data;
+  let item = cache.get(key.url);
+  if (!item) {
+    item = (async () => {
+      const raw = await fetchBytes(key.url, signal);
+      return crypto.subtle.importKey('raw', raw, { name: 'AES-CBC' }, false, ['decrypt']);
+    })();
+    cache.set(key.url, item);
+  }
+  const cryptoKey = await item;
+  let iv;
+  if (key.iv) {
+    const b = hexToBytes(key.iv);
+    iv = new Uint8Array(16);
+    iv.set(b.slice(0, 16), 16 - Math.min(16, b.length));
+  } else {
+    iv = sequenceIv(seq);
+  }
+  const plain = await crypto.subtle.decrypt({ name: 'AES-CBC', iv }, cryptoKey, data);
+  return new Uint8Array(plain);
+}
+
+function sleep(ms, signal) {
+  return new Promise((resolve, reject) => {
+    const t = setTimeout(resolve, ms);
+    if (signal) signal.addEventListener('abort', () => { clearTimeout(t); reject(new DOMException('Aborted', 'AbortError')); }, { once: true });
+  });
+}
+
+function appendBuffer(sb, data) {
+  return new Promise((resolve, reject) => {
+    const done = () => { cleanup(); resolve(); };
+    const fail = () => { cleanup(); reject(new Error('MediaSource kon het beeld niet afspelen')); };
+    const cleanup = () => { sb.removeEventListener('updateend', done); sb.removeEventListener('error', fail); };
+    sb.addEventListener('updateend', done, { once: true });
+    sb.addEventListener('error', fail, { once: true });
+    try { sb.appendBuffer(data); } catch (e) { cleanup(); reject(e); }
+  });
+}
+
+async function playUniversalHls(url, name, live, token, signal) {
+  url = new URL(url, location.href).href;
+  const f = await ensureFFmpeg();
+  if (token !== playToken) return;
+  statusEl.textContent = 'Codec-fix: ' + name + ' stream voorbereiden...';
+  const variant = await resolveHlsPlaylist(url, signal);
+  let mediaUrl = variant.url;
+  let playlist = parseMediaPlaylist(variant.text, mediaUrl);
+  if (!playlist.segments.length) throw new Error('geen videosegmenten gevonden');
+  if (!window.MediaSource) throw new Error('deze browser ondersteunt geen MediaSource');
+  const ms = new MediaSource();
+  const msUrl = URL.createObjectURL(ms);
+  if (outputObjectUrl) { try { URL.revokeObjectURL(outputObjectUrl); } catch (e) {} }
+  outputObjectUrl = msUrl;
+  const opened = new Promise((resolve, reject) => {
+    ms.addEventListener('sourceopen', resolve, { once: true });
+    ms.addEventListener('error', reject, { once: true });
+  });
+  video.src = msUrl;
+  await opened;
+  if (token !== playToken) return;
+  const mime = 'video/mp4; codecs="avc1.64002A, mp4a.40.2"';
+  if (!MediaSource.isTypeSupported(mime)) throw new Error('H.264/AAC wordt niet ondersteund door deze browser');
+  const sb = ms.addSourceBuffer(mime);
+  sb.mode = 'segments';
+  let nextTime = 0;
+  let lastSeq = -1;
+  let mapUrl = playlist.map;
+  let mapBytes = null;
+  let started = false;
+  const keyCache = new Map();
+  if (live && playlist.segments.length) {
+    lastSeq = playlist.mediaSequence + Math.max(0, playlist.segments.length - 2) - 1;
+  }
+  const processPlaylist = async (pl) => {
+    if (pl.map && pl.map !== mapUrl) {
+      mapUrl = pl.map;
+      mapBytes = await fetchBytes(mapUrl, signal);
+    } else if (pl.map && !mapBytes) {
+      mapBytes = await fetchBytes(mapUrl, signal);
+    }
+    const start = Math.max(0, lastSeq + 1 - pl.mediaSequence);
+    for (let i = start; i < pl.segments.length; i++) {
+      if (token !== playToken) return false;
+      const seg = pl.segments[i];
+      const seq = pl.mediaSequence + i;
+      if (seq <= lastSeq) continue;
+      let bytes = await fetchBytes(seg.url, signal);
+      bytes = await decryptAes128(bytes, seg.key, seq, signal, keyCache);
+      const isFmp4 = !!(mapBytes || /\.(m4s|mp4)($|\?)/i.test(seg.url));
+      if (mapBytes) bytes = concatBytes(mapBytes, bytes);
+      const inName = isFmp4 ? 'input.mp4' : 'input.ts';
+      await f.writeFile(inName, bytes);
+      let code;
+      try {
+        code = await f.exec([
+          '-hide_banner', '-loglevel', 'error', '-y', '-i', inName,
+          '-map', '0:v:0?', '-map', '0:a:0?', '-sn', '-dn',
+          '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '27',
+          '-profile:v', 'high', '-level', '4.2', '-pix_fmt', 'yuv420p',
+          '-vf', "scale='min(1920,iw)':-2",
+          '-c:a', 'aac', '-b:a', '160k', '-ac', '2', '-ar', '48000',
+          '-f', 'mp4', '-movflags', 'frag_keyframe+empty_moov+default_base_moof', 'output.mp4'
+        ]);
+      } finally {
+        try { await f.deleteFile(inName); } catch (e) {}
+      }
+      if (token !== playToken) return false;
+      if (code !== 0) throw ffmpegError(code);
+      const out = await f.readFile('output.mp4');
+      try { await f.deleteFile('output.mp4'); } catch (e) {}
+      if (token !== playToken) return false;
+      if (sb.updating) await new Promise(resolve => sb.addEventListener('updateend', resolve, { once: true }));
+      if (ms.readyState !== 'open') return false;
+      if (live && sb.buffered.length) {
+        const bStart = sb.buffered.start(0);
+        const bEnd = sb.buffered.end(sb.buffered.length - 1);
+        const cutoff = Math.min(bEnd - 20, (video.currentTime || 0) - 45);
+        if (cutoff > bStart + 5) {
+          try {
+            await new Promise(resolve => {
+              sb.addEventListener('updateend', resolve, { once: true });
+              sb.remove(bStart, cutoff);
+            });
+          } catch (e) {}
+        }
+      }
+      sb.timestampOffset = nextTime;
+      await appendBuffer(sb, out);
+      nextTime += Math.max(0.1, seg.duration || pl.targetDuration || 2);
+      lastSeq = seq;
+      if (!started) {
+        started = true;
+        const target = Math.max(0, nextTime - Math.min(nextTime, Math.max(1.5, (seg.duration || 2) * 2)));
+        try { video.currentTime = target; } catch (e) {}
+        video.play().catch(() => {});
+        statusEl.textContent = 'Codec-fix actief: ' + name + ' (H.264/AAC)';
+      } else if (live && video.readyState >= 2) {
+        const edge = nextTime - Math.max(2, pl.targetDuration || 6);
+        if (edge > 0 && video.currentTime < edge - 5) { try { video.currentTime = edge; } catch (e) {} }
+      }
+    }
+    return true;
+  };
+  await processPlaylist(playlist);
+  if (token !== playToken) return;
+  if (playlist.end) {
+    if (ms.readyState === 'open') { try { ms.endOfStream(); } catch (e) {} }
+    return;
+  }
+  while (token === playToken) {
+    await sleep(Math.max(800, Math.min(4000, (playlist.targetDuration || 6) * 500)), signal);
+    if (token !== playToken) return;
+    const text = await fetchText(mediaUrl, signal);
+    const next = parseMediaPlaylist(text, mediaUrl);
+    if (next.segments.length && next.mediaSequence < playlist.mediaSequence) lastSeq = next.mediaSequence - 1;
+    await processPlaylist(next);
+    if (token !== playToken) return;
+    playlist = next;
+    if (next.end) {
+      if (ms.readyState === 'open') { try { ms.endOfStream(); } catch (e) {} }
+      break;
+    }
+  }
+}
+
 function onItemClick(i) {
   const c = currentStreams()[i];
   if (!c) return;
@@ -378,14 +855,15 @@ function onItemClick(i) {
   activeIndex = i;
   render();
   let url;
+  const live = currentType === 'live';
   if (state.mode === 'm3u') {
     url = c.url;
     epgEl.innerHTML = '';
   } else {
-    url = currentType === 'live' ? streamUrlLive(c) : streamUrlVod(c);
-    if (currentType === 'live') { loadEpg(c.stream_id); } else { epgEl.innerHTML = ''; }
+    url = live ? streamUrlLive(c) : streamUrlVod(c);
+    if (live) { loadEpg(c.stream_id); } else { epgEl.innerHTML = ''; }
   }
-  playUrl(url, c.name);
+  playUrl(url, c.name, { live });
 }
 function streamUrlLive(c) { return `${state.server}/live/${state.user}/${state.pass}/${c.stream_id}.m3u8`; }
 function streamUrlVod(c) { const ext = c.container_extension || 'mp4'; return `${state.server}/movie/${state.user}/${state.pass}/${c.stream_id}.${ext}`; }
@@ -450,7 +928,7 @@ function onEpisodeClick(key) {
   const ep = state.episodes[key];
   if (!ep) return;
   const ext = ep.container_extension || 'mkv';
-  playUrl(`${state.server}/series/${state.user}/${state.pass}/${ep.id}.${ext}`, `${state.seriesName} - S${ep.season || 0}E${key}`);
+  playUrl(`${state.server}/series/${state.user}/${state.pass}/${ep.id}.${ext}`, `${state.seriesName} - S${ep.season || 0}E${key}`, { live: false });
   epgEl.innerHTML = '';
 }
 function renderEpisodes() {
@@ -580,6 +1058,13 @@ searchEl.oninput = () => { renderLimit = PAGE; render(); };
 groupEl.onchange = () => { renderLimit = PAGE; render(); };
 genreEl.onchange = () => { renderLimit = PAGE; render(); };
 moreBtn.onclick = () => { renderLimit += PAGE; render(); };
+
+/* ---------- Codec-fix knop ---------- */
+document.getElementById('codecMode').onclick = () => {
+  if (!lastPlay.url) { statusEl.textContent = 'Kies eerst een zender, film of aflevering.'; return; }
+  const token = ++playToken;
+  startUniversal(token, lastPlay.url, lastPlay.name, lastPlay.live);
+};
 
 /* ---------- Indeling kiezen ---------- */
 const layoutSel = document.getElementById('layout');

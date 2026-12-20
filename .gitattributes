@@ -1,3 +1,4 @@
 kodi/** -text
 *.zip binary
 *.jpg binary
+*.wasm binary

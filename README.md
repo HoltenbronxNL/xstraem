@@ -264,6 +264,8 @@ Naast posters en achtergronden geeft Xstraem ook **titel-logo's** (clearlogo) en
 
 In deze repository zit ook een **webspeler** (`index.html`): Xtream-login, Live TV / Films / Series, landen- en genrefilters, programmagids en 10 indelingen.
 
+**Ingebouwde audio- en videocodecs:** de webspeler speelt zelf H.264/AAC en schakelt automatisch over op de meegeleverde **FFmpeg-codecspeler** (WebAssembly) als een stream iets anders gebruikt, zoals HEVC/H.265, 10-bit, AC-3, E-AC-3, DTS, MKV, AVI of TS. Die zet het beeld en geluid dan live om naar H.264/AAC (maximaal 1080p), zodat je ook op browsers zonder HEVC-ondersteuning beeld én geluid houdt. De codecspeler wordt pas geladen als hij nodig is (eenmalig ongeveer 32 MB) en werkt volledig lokaal in de browser. Met de knop **Codec-fix** kun je hem ook handmatig forceren, bijvoorbeeld als een stream wel beeld maar geen geluid geeft.
+
 - **Lokaal:** download de repository en open `index.html`, of start `start-server.bat` en ga naar `http://localhost:8080`. Andere apparaten in hetzelfde netwerk (telefoon, tablet, Xbox) gebruiken `http://<ip-van-je-pc>:8080`.
 - **Online:** <https://holtenbronxnl.github.io/xstraem/>
   *Let op:* de meeste providers gebruiken `http://`, en browsers blokkeren `http`-streams op een `https`-website. Werkt het online niet, gebruik de webspeler dan lokaal.
@@ -286,7 +288,7 @@ Zolang je provider niet reageert, toont Xstraem de laatst bekende lijsten.
 
 <details><summary><b>Wel geluid, geen beeld</b></summary>
 
-Meestal gaat het om een **4K/HEVC**-zender die je apparaat niet kan afspelen. Kies de HD-versie van de zender. Op Windows kun je ook *HEVC Video Extensions* uit de Microsoft Store installeren.
+In de **webspeler** schakelt Xstraem automatisch over op de ingebouwde codecspeler (H.264/AAC). Blijft het beeld weg, klik dan op **Codec-fix**. Bij **Kodi** gaat het meestal om een **4K/HEVC**-zender die je apparaat niet kan afspelen: kies de HD-versie van de zender, of installeer op Windows *HEVC Video Extensions* uit de Microsoft Store.
 </details>
 
 <details><summary><b>Zender hapert of stopt</b></summary>
@@ -376,6 +378,7 @@ xstraem/
 ├── build_repo.py             Bouwt kodi/ (zips, addons.xml, md5) en controleert de XML
 ├── release.py                Brengt een nieuwe versie uit
 ├── index.html + hls.min.js   Webspeler
+├── ffmpeg/                   FFmpeg-codecspeler voor de webspeler (WebAssembly, ±32 MB, wordt lui geladen)
 └── *.sh / *.bat              Hulpscripts voor een thuisserver
 ```
 
