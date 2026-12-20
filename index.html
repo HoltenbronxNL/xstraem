@@ -575,8 +575,8 @@ async function playUniversalFile(url, name, token, signal) {
       '-hide_banner', '-loglevel', 'error', '-y', '-i', 'input',
       '-map', '0:v:0?', '-map', '0:a:0?', '-sn', '-dn',
       '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '24',
-      '-profile:v', 'high', '-level', '4.2', '-pix_fmt', 'yuv420p',
-      '-vf', "scale='min(1920,iw)':-2",
+      '-profile:v', 'high', '-level', '5.2', '-pix_fmt', 'yuv420p',
+      '-vf', "scale='min(3840,iw)':-2",
       '-c:a', 'aac', '-b:a', '160k', '-ac', '2', '-ar', '48000',
       '-movflags', '+faststart', 'output.mp4'
     ]);
@@ -653,8 +653,8 @@ async function resolveHlsPlaylist(url, signal) {
     }
   }
   if (!variants.length) throw new Error('geen HLS-stream gevonden');
-  const hd = variants.filter(v => !v.height || v.height <= 1080);
-  const pool = hd.length ? hd : variants;
+  const upTo4k = variants.filter(v => !v.height || v.height <= 2160);
+  const pool = upTo4k.length ? upTo4k : variants;
   pool.sort((a, b) => b.bw - a.bw);
   const chosen = pool[0].uri;
   return { url: chosen, text: await fetchText(chosen, signal) };
@@ -743,7 +743,7 @@ async function playUniversalHls(url, name, live, token, signal) {
   video.src = msUrl;
   await opened;
   if (token !== playToken) return;
-  const mime = 'video/mp4; codecs="avc1.64002A, mp4a.40.2"';
+  const mime = 'video/mp4; codecs="avc1.640034, mp4a.40.2"';
   if (!MediaSource.isTypeSupported(mime)) throw new Error('H.264/AAC wordt niet ondersteund door deze browser');
   const sb = ms.addSourceBuffer(mime);
   sb.mode = 'segments';
@@ -781,8 +781,8 @@ async function playUniversalHls(url, name, live, token, signal) {
           '-hide_banner', '-loglevel', 'error', '-y', '-i', inName,
           '-map', '0:v:0?', '-map', '0:a:0?', '-sn', '-dn',
           '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '27',
-          '-profile:v', 'high', '-level', '4.2', '-pix_fmt', 'yuv420p',
-          '-vf', "scale='min(1920,iw)':-2",
+          '-profile:v', 'high', '-level', '5.2', '-pix_fmt', 'yuv420p',
+          '-vf', "scale='min(3840,iw)':-2",
           '-c:a', 'aac', '-b:a', '160k', '-ac', '2', '-ar', '48000',
           '-f', 'mp4', '-movflags', 'frag_keyframe+empty_moov+default_base_moof', 'output.mp4'
         ]);
